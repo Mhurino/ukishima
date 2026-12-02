@@ -4,15 +4,19 @@ This guide documents the smaller surfaces that make Ukishima function as a deskt
 
 ## Launcher and calculator
 
-The Launcher searches installed desktop entries using fuzzy ranking. Results are influenced by prior launch frequency, shared with the standalone launcher.
+The Launcher searches installed desktop entries using fuzzy ranking.
 
-- Type to filter/rank applications; Enter launches the selected result.
-- The usage history is stored in `$XDG_STATE_HOME/ukishima/launcher-usage.json` (default: `~/.local/state/ukishima/launcher-usage.json`).
-- Calculator expressions are evaluated inline. The result can be copied to the Wayland clipboard.
-- AppImage entries managed by the fork can be renamed or removed from the launcher.
-- The Launcher also accepts the AppImage drop workflow shown in its empty/help state; AppImage installation and management are handled by the fork's `scripts/app-install.sh`.
+- Search is accent-insensitive and supports multiple terms in the same query.
+- Search fields include application name, generic name, comment, desktop ID, keywords, and categories.
+- Fuzzy matching is used when a direct substring match is not available.
+- Results prioritize match quality, then launch frequency and the most recent launch.
+- Press Enter to launch the selected application.
+- Usage history is stored in `$XDG_STATE_HOME/ukishima/launcher-usage.json` (default: `~/.local/state/ukishima/launcher-usage.json`). Older numeric counters remain supported; new launches store both a count and the last-used timestamp.
+- Calculator expressions are evaluated inline and copied to the Wayland clipboard with Enter. Supported operations include addition, subtraction, multiplication, division, exponentiation, parentheses, and postfix percentage.
+- AppImage entries managed by the fork can be renamed or removed from the Launcher. The operation result or error is displayed in the Launcher.
+- To install an AppImage by drag and drop, close the Launcher first and drop the file onto the pill. The pill's drop area is disabled while a surface is open; installation and management are handled by `scripts/app-install.sh`.
 
-The launcher is integrated with the pill and the Dock search tile; it is not a separate application menu.
+The Launcher is integrated with the pill and the Dock search tile; it is not a separate application menu.
 
 ## Calendar
 

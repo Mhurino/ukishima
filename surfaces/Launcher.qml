@@ -47,6 +47,9 @@ PillSurface {
 
     /** Row index currently in AppImage edit mode (rename plus armed delete), -1 when none. */
     property int editIndex: -1
+    property string appimageAction: ""
+    property string appimageFeedback: ""
+    property bool appimageFeedbackError: false
 
     readonly property string appimageScript: Config.hyprPath("scripts", "app-install.sh")
 
@@ -54,7 +57,71 @@ PillSurface {
         return entry && entry.id && entry.id.indexOf("pill-") === 0 ? entry.id.substring(5) : "";
     }
 
-    Process { id: appimageProc }
+    function runAppImageAction(action, args) {
+        if (appimageProc.running) {
+            root.appimageFeedback = "An AppImage operation is already running";
+            root.appimageFeedbackError = true;
+            appimageFeedbackTimer.restart();
+            return false;
+        }
+
+        appimageFeedbackTimer.stop();
+        root.appimageFeedback = "";
+        root.appimageAction = action;
+
+        appimageProc.command = ["bash", root.appimageScript].concat(args);
+        appimageProc.running = true;
+        return true;
+    }
+
+    Process {
+        id: appimageProc
+
+        stderr: StdioCollector { id: appimageErr }
+
+        onExited: function(exitCode) {
+            var success = exitCode === 0;
+            var message = "";
+
+            if (success) {
+                message = root.appimageAction === "rename"
+                    ? "AppImage renamed"
+                    : "AppImage removed";
+            } else {
+                var detail = String(appimageErr.text || "").trim();
+
+                if (detail.length > 0) {
+                    var lines = detail.split(/\\r?\\n/);
+                    message = String(lines[lines.length - 1] || "").trim();
+
+                    if (message.length > 96)
+                        message = message.substring(0, 93) + "...";
+                }
+
+                if (message.length === 0) {
+                    var actionName = root.appimageAction === "rename"
+                        ? "Rename"
+                        : "Removal";
+                    message = actionName + " failed (exit " + exitCode + ")";
+                }
+            }
+
+            root.appimageFeedback = message;
+            root.appimageFeedbackError = !success;
+            root.appimageAction = "";
+            appimageFeedbackTimer.restart();
+        }
+    }
+
+    Timer {
+        id: appimageFeedbackTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            root.appimageFeedback = "";
+            root.appimageFeedbackError = false;
+        }
+    }
 
     /**
      * Window-coordinate position of the last hover event that was allowed to
@@ -114,6 +181,33 @@ PillSurface {
         list.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
+    function recordUsage(entry) {
+        if (!entry || !entry.id)
+            return;
+
+        var previous = root.usage[entry.id];
+        var count = typeof previous === "number"
+            ? previous
+            : (previous && typeof previous.count === "number"
+                ? previous.count
+                : 0);
+
+        var next = {};
+
+        for (var key in root.usage) {
+            if (Object.prototype.hasOwnProperty.call(root.usage, key))
+                next[key] = root.usage[key];
+        }
+
+        next[entry.id] = {
+            count: count + 1,
+            lastUsed: Date.now()
+        };
+
+        root.usage = next;
+        usageStore.setText(JSON.stringify(root.usage));
+    }
+
     function activate() {
         if (root.calcActive) {
             root.copyResult();
@@ -121,14 +215,14 @@ PillSurface {
         }
         if (results.length === 0 || selectedIndex < 0 || selectedIndex >= results.length)
             return;
+
         var entry = results[selectedIndex];
+
         if (entry) {
-            if (entry.id) {
-                root.usage[entry.id] = (root.usage[entry.id] || 0) + 1;
-                usageStore.setText(JSON.stringify(root.usage));
-            }
+            root.recordUsage(entry);
             entry.execute();
         }
+
         root.requestClose();
     }
 
@@ -156,8 +250,15 @@ PillSurface {
 
     Component.onCompleted: {
         var raw = usageStore.text();
+
         try {
-            root.usage = raw && raw.length ? JSON.parse(raw) : ({});
+            var parsed = raw && raw.length ? JSON.parse(raw) : ({});
+
+            root.usage = parsed
+                && typeof parsed === "object"
+                && !Array.isArray(parsed)
+                ? parsed
+                : ({});
         } catch (e) {
             root.usage = ({});
         }
@@ -411,10 +512,9 @@ PillSurface {
                                 return;
                             }
                             var slug = root.appimageSlug(appRow.entry);
-                            if (slug) {
-                                appimageProc.command = ["bash", root.appimageScript, "remove", slug];
-                                appimageProc.running = true;
-                            }
+                            if (slug)
+                                root.runAppImageAction("remove", ["remove", slug]);
+
                             root.editIndex = -1;
                         }
                     }
@@ -466,10 +566,8 @@ PillSurface {
                             onEditingFinished: {
                                 var slug = root.appimageSlug(appRow.entry);
                                 var nm = nameEdit.text.trim();
-                                if (slug && nm.length > 0 && nm !== appRow.entry.name) {
-                                    appimageProc.command = ["bash", root.appimageScript, "rename", slug, nm];
-                                    appimageProc.running = true;
-                                }
+                                if (slug && nm.length > 0 && nm !== appRow.entry.name)
+                                    root.runAppImageAction("rename", ["rename", slug, nm]);
                                 root.editIndex = -1;
                             }
                         }
@@ -495,15 +593,18 @@ PillSurface {
         flick: list
     }
 
-    /** Faint nudge so the drag-to-install gesture is discoverable at all. */
+    /** Drop is handled by the pill only after the Launcher has been closed. */
     Row {
         id: hint
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 2 * root.s
         spacing: 5 * root.s
-        visible: root.query.length === 0 && root.editIndex === -1
-        opacity: 0.6
+
+        visible: root.appimageFeedback.length > 0
+            || (root.query.length === 0 && root.editIndex === -1)
+
+        opacity: root.appimageFeedback.length > 0 ? 1 : 0.6
 
         GlyphIcon {
             anchors.verticalCenter: parent.verticalCenter
@@ -511,14 +612,19 @@ PillSurface {
             height: 12 * root.s
             stroke: 1.7
             name: "download"
-            color: Theme.faint
+            color: root.appimageFeedbackError ? "#e0533f" : Theme.faint
         }
+
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: "Drag an AppImage onto the pill"
-            color: Theme.faint
+            width: Math.min(implicitWidth, Math.max(0, Math.min(320 * root.s, root.width - 36 * root.s)))
+            text: root.appimageFeedback.length > 0
+                ? root.appimageFeedback
+                : "Close Launcher, then drop an AppImage onto the pill"
+            color: root.appimageFeedbackError ? "#e0533f" : Theme.faint
             font.family: Theme.font
             font.pixelSize: 10.5 * root.s
+            elide: Text.ElideRight
         }
     }
 }
