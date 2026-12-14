@@ -8,14 +8,14 @@ Open the Dock settings surface from Ukishima's settings. Available options are:
 
 | Setting | Options |
 |---|---|
-| Position | Bottom, Left, Right, Top-left, Top-right |
+| Position | Bottom, Left, Right, Top-left, Top-right (not available with Waybar) |
 | Size | XS (26), S (28), M (30), L (34) |
 | Dock enabled | On/Off |
 | Always visible | Keep the dock on screen instead of revealing it on demand |
 | Sort by workspace | Order running applications by workspace |
 | Reveal duration | 1, 2, 4, 6, or 10 seconds |
 
-Top-corner positions are unavailable when the pill display is set to **Strip**. The dock is fullscreen-aware and hides on a monitor with a fullscreen application.
+Top-corner positions are unavailable when the pill display is set to **Waybar**. If a top-corner position was already saved, selecting Waybar automatically moves the Dock to **Bottom**. In Waybar mode the position selector offers only Bottom, Left and Right. The dock is fullscreen-aware and hides on a monitor with a fullscreen application.
 
 ## Reveal and layout
 

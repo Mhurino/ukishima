@@ -44,7 +44,8 @@ The **Link** surface is presented as **INBOX** in the UI.
 - Opening Inbox marks notifications as seen after a short delay.
 - Expand/collapse an application's group.
 - Dismiss an individual notification, dismiss an application's notifications, or clear all.
-- Do Not Disturb is exposed in the Mixer.
+- Non-critical popup notifications expire according to their current notification deadline; critical popups do not auto-expire.
+- Do Not Disturb is exposed in the Mixer and in the Waybar layout (right-click the Inbox icon or use the drawer toggle).
 
 The Inbox operates on the notification server used by the current desktop session. It is a notification center, not a separate notification daemon.
 
@@ -102,6 +103,8 @@ The System Monitor surface polls live system data while open:
 - VRAM usage/capacity when the detected driver exposes it.
 
 The GPU dial and VRAM cell disappear when no supported discrete GPU is detected. NVIDIA readings use `nvidia-smi`; AMD readings use the available DRM/sysfs counters. CPU, memory, network, disk, and uptime are read from Linux proc/sys interfaces.
+
+When the [Waybar display](WAYBAR.md) is selected and System Monitor is closed, the lightweight CPU, memory and CPU-temperature sample used by the bar continues to refresh every 10 seconds. Opening System Monitor restores the faster surface polling cadence.
 
 The surface also includes a small network test for ping, download, and upload. It uses `curl` requests and therefore requires network connectivity. Results depend on the endpoint, route, and current network conditions; they are not a guaranteed ISP benchmark.
 

@@ -19,6 +19,7 @@ This repository is a personal fork of [amanhex/Ukishima](https://github.com/aman
 | Area | Features |
 |---|---|
 | **Pill and navigation** | Per-monitor interface, expandable surfaces, configurable shortcuts and right-click navigation |
+| **Waybar display** | Native Quickshell status bar, four visual styles, per-monitor workspaces, audio/battery/network indicators and a quick-access drawer |
 | **Application Dock** | Pinned applications, running windows, workspace-aware grouping, edge reveal and multiple positions |
 | **Appearance** | Light, Dark, Dynamic and Manual palettes, OLED mode, custom accents, transparency, fonts and animations |
 | **Media** | MPRIS playback controls, album artwork, multiple-player selection and alternative visual styles |
@@ -77,6 +78,12 @@ Appearance settings include:
 - Animation styles and reduced motion.
 - Auto-hide and Memory Saver options.
 - Configurable modules and right-click navigation.
+
+### A Waybar-style display
+
+The alternate Waybar display is part of Ukishima's Quickshell shell, not a separate Waybar process. It offers Flat, Rail, Islands and Capsule layouts, workspace switching, system and audio indicators, quick controls, and a drawer for the existing surfaces.
+
+See [Waybar display](docs/WAYBAR.md).
 
 ### A native application Dock
 
@@ -251,6 +258,7 @@ The installer prints the corresponding `source` directive with the actual instal
 | Guide | Contents |
 |---|---|
 | [Feature guide](docs/FEATURES.md) | Pill, navigation, Timer, Clipboard, Scratchpad, Weather and appearance |
+| [Waybar display](docs/WAYBAR.md) | Layout styles, bar modules, workspace switching, quick controls and drawer |
 | [Application Dock](docs/DOCK.md) | Layout, positions, pinned apps, running windows and interactions |
 | [Media and Beats](docs/MEDIA-BEATS.md) | MPRIS, playback, local music and online stations |
 | [Recording and audio](docs/RECORDING-AUDIO.md) | Recorder, replay, capture settings and PipeWire Mixer |

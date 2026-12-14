@@ -2,6 +2,7 @@
 
 This page is the map of the user-facing features in this fork. The detailed operating guides are linked below.
 
+- [Waybar display](WAYBAR.md)
 - [Application Dock](DOCK.md)
 - [Media and Beats](MEDIA-BEATS.md)
 - [Screen recording, replay, and audio mixer](RECORDING-AUDIO.md)
@@ -99,12 +100,12 @@ Open **Settings → Appearance → Surface Styles**. Each selector changes a sur
 
 | Surface | Available styles |
 |---|---|
-| Pill display | Dynamic, Status, Classic, System, Strip |
+| Pill display | Waybar (Flat, Rail, Islands, Capsule), Dynamic, Status, Classic, System |
 | Media Player | Default, Matrix, Musicassetta |
 | Scratchpad | Default, Cassette, Index, Console, Ash |
 | Weather | Default, Breeze |
 
-The **Strip** pill display is unavailable with a top-corner dock position because those layouts conflict.
+The **Waybar** pill display is unavailable with top-corner Dock positions because those layouts conflict. Selecting Waybar while a top-corner position is saved moves the Dock to Bottom. See [Waybar display](WAYBAR.md) for its modules, drawer and interactions.
 
 ### Interface behavior
 
@@ -138,3 +139,4 @@ The fork also includes the following integrated surfaces. Their controls and pre
 - [Media and Beats](MEDIA-BEATS.md) — MPRIS media card and the separate Beats music interface.
 - [Screen recording and audio](RECORDING-AUDIO.md) — GPU Screen Recorder capture, the 30-second replay action, PipeWire mixer, and quick controls.
 - [Waywallen](WAYWALLEN.md) — external wallpaper backend, Flatpak lifecycle, Hyprland layer-shell, NVIDIA compatibility, FPS settings, and palette sync.
+- [Waybar display](WAYBAR.md) — alternate pill layout, four visual styles, status modules, workspace controls and the quick-access drawer.
