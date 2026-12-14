@@ -37,13 +37,13 @@ The shell reacts to the current monitor, workspace and window state. Individual 
 
 ![Main shell](screenshots/main-shell.png)
 
-### Top bar
+### Waybar
 
-![Top bar](screenshots/top-bar.png)
+![Waybar display](screenshots/waybar.png)
 
-### Application Dock
+![Waybar secondary theme](screenshots/waybar-secondary.png)
 
-![Application Dock](screenshots/top-left-dock.png)
+![Waybar options](screenshots/waybar-options.png)
 
 ### Audio controls
 
@@ -59,7 +59,7 @@ The shell reacts to the current monitor, workspace and window state. Individual 
 
 ### Beats
 
-![Beats interface](screenshots/beat-1.png)
+![Beats interface](screenshots/beat.png)
 
 ![Beats interface](screenshots/beat-2.png)
 

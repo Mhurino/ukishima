@@ -4,6 +4,14 @@ Waybar is an alternative layout for Ukishima's main pill. It is implemented as a
 
 The bar is created per monitor and reuses Ukishima's existing surfaces, theme, Hyprland workspace data, audio controls and system indicators.
 
+## Screenshots
+
+![Waybar display](../screenshots/waybar.png)
+
+![Waybar secondary theme](../screenshots/waybar-secondary.png)
+
+![Waybar options](../screenshots/waybar-options.png)
+
 ## Enable and choose a style
 
 Open **Settings → Appearance → Surface Styles** and set **Pill display** to **Waybar**. A **Waybar style** selector then appears with four layouts:
