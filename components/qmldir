@@ -27,3 +27,5 @@ WifiGlyph WifiGlyph.qml
 Workspaces Workspaces.qml
 IconChip IconChip.qml
 SettingsDropdown SettingsDropdown.qml
+BatteryGlyph BatteryGlyph.qml
+SeamlessBar SeamlessBar.qml

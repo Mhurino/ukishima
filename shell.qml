@@ -6,6 +6,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 import "Singletons"
+import "surfaces"
 
 /**
  * Ukishima top shell. Each monitor carries two layer-shell windows:
@@ -45,8 +46,8 @@ ShellRoot {
     function normalizeDockDisplayCompatibility() {
         var dockOnTop = Flags.dockPosition === "top-left"
             || Flags.dockPosition === "top-right";
-        if (Flags.mainDisplay === "strip" && dockOnTop) {
-            console.warn("Ukishima: Strip non è compatibile con la Dock in alto; sposto la Dock in basso.");
+        if (Flags.mainDisplay === "waybar" && dockOnTop) {
+            console.warn("Ukishima: Waybar non è compatibile con la Dock in alto; sposto la Dock in basso.");
             Flags.dockPosition = "bottom";
         }
     }
@@ -281,7 +282,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
             readonly property real restHeight: (Flags.mainDisplay === "strip" ? 33 : 38) * s
 
             /** Trimming the reserved band below the pill's bottom lets windows climb, so App gap sets the pill-to-window air without touching the desktop gaps_out. */
-            readonly property real reservedH: Math.max(0, restHeight + (Flags.mainDisplay === "strip" ? 0 : topGap) - 12 * (1 - Flags.appGap) * s - ((Flags.dockEnabled && (Flags.dockPosition === "top-left" || Flags.dockPosition === "top-right")) ? 2 * s : 0))
+            readonly property real reservedH: Math.max(0, restHeight + ((Flags.mainDisplay === "strip" || Flags.mainDisplay === "waybar") ? 0 : topGap) - 12 * (1 - Flags.appGap) * s - ((Flags.dockEnabled && (Flags.dockPosition === "top-left" || Flags.dockPosition === "top-right")) ? 2 * s : 0))
 
             readonly property real gameBarH: 34 * s
 
@@ -313,7 +314,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
             readonly property real topGap: 8 * Flags.topGap * s
             readonly property string surface: root.openMon === modelData.name ? root.openSurface : ""
             readonly property bool surfaceOpen: surface.length > 0
-            readonly property bool modal: surfaceOpen || pill.held || pill.quickChoosing
+            readonly property bool modal: surfaceOpen || pill.held || pill.quickChoosing || pill.waybarDrawer || pill.expandLatch
 
             /**
              * True while this monitor's active workspace reports a fullscreen
@@ -344,6 +345,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                     if (root.openMon === modelData.name) root.close();
                     if (root.peekMon === modelData.name) root.peekMon = "";
                     pill.pinned = false;
+                    pill.expandLatch = false;
                 }
             }
 
@@ -361,7 +363,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                 ? ((pill.osdActive || pill.clipboardToastActive) ? pillRegion : hiddenRegion)
                 : (modal
                     ? fullRegion
-                    : (pill.stripBar
+                    : (pill.stripBar || pill.waybar
                         ? pillRegion
                         : (Flags.autoHide
                             ? (pill.revealSession || pill.transientLive
@@ -382,8 +384,8 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
              */
             Region {
                 id: revealRegion
-                readonly property real revealW: 420 * pill.s
-                readonly property real revealH: 10 * pill.s
+                readonly property real revealW: pill.waybar ? 0 : (pill.stripBar ? Math.max(420 * pill.s, pill.width) : 420 * pill.s)
+                readonly property real revealH: pill.waybar ? 0 : 10 * pill.s
                 x: Math.max(0, overlay.width / 2 - revealW / 2)
                 y: 0
                 width: revealW
@@ -435,12 +437,23 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                         ScreenRec.quickChoosing = false;
                         ScreenRec.quickScreenChoosing = false;
                     } else if (overlay.surfaceOpen) {
-                        var inside = mouse.x >= pillRegion.x && mouse.x <= pillRegion.x + pillRegion.width
+                        const insideBar = mouse.x >= pillRegion.x && mouse.x <= pillRegion.x + pillRegion.width
                             && mouse.y >= pillRegion.y && mouse.y <= pillRegion.y + pillRegion.height;
-                        if (!inside)
+                        const insidePopup = pill.waybar
+                            && mouse.x >= pill.waybarPopupX && mouse.x <= pill.waybarPopupX + pill.waybarPopupW
+                            && mouse.y >= pill.waybarPopupY && mouse.y <= pill.waybarPopupY + pill.waybarPopupH;
+                        if (!insideBar && !insidePopup)
                             root.close();
-                        else if (mouse.y <= pillRegion.y + 40 * pill.s)
+                        else if (pill.waybar && insidePopup && mouse.y <= pill.waybarPopupY + 40 * pill.s)
                             pill.surfaceBack();
+                        else if (!pill.waybar && insideBar && mouse.y <= pillRegion.y + 40 * pill.s)
+                            pill.surfaceBack();
+                        else if (pill.waybar && insideBar) {
+                            pill.closeWaybarDrawer();
+                            root.close();
+                        }
+                    } else if (pill.waybarDrawer) {
+                        pill.closeWaybarDrawer();
                     } else {
                         pill.pinned = false;
                         root.peekMon = "";
@@ -467,7 +480,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                 focus: overlay.surfaceOpen || pill.quickChoosing
 
                 HoverHandler {
-                    enabled: !overlay.surfaceOpen && !pill.pinned
+                    enabled: !overlay.surfaceOpen && !pill.pinned && !pill.waybar
                     onHoveredChanged: if (enabled) pill.hovered = hovered
                 }
 
@@ -575,7 +588,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                 Pill {
                     id: pill
                     anchors.top: parent.top
-                    anchors.topMargin: (pill.stripBar || pill.mode === "game") ? 0 : Math.max(0, overlay.topGap - 3 * overlay.s)
+                    anchors.topMargin: (pill.stripBar || pill.waybar || pill.mode === "game") ? 0 : Math.max(0, overlay.topGap - 3 * overlay.s)
                     anchors.horizontalCenter: parent.horizontalCenter
 
                     Behavior on anchors.topMargin {
@@ -620,6 +633,89 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                 function onWallpaperSearchingChanged() {
                     if (!pill.wallpaperSearching && overlay.surfaceOpen)
                         focusScope.forceActiveFocus();
+                }
+            }
+        }
+    }
+
+    // Notifiche Waybar indipendenti dalla geometria della Pill.
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: waybarNotification
+            required property var modelData
+
+            readonly property real s:
+                modelData ? (modelData.height / 1080) * Flags.uiScale : 1
+            readonly property var activeNotif:
+                Notifs.popups.length > 0
+                    ? Notifs.popups[Notifs.popups.length - 1] : null
+
+            screen: modelData
+            visible: Flags.mainDisplay === "waybar"
+                && activeNotif !== null
+                && Hyprland.focusedMonitor
+                && Hyprland.focusedMonitor.name === modelData.name
+                && !(root.openMon === modelData.name && root.openSurface.length > 0)
+
+            implicitWidth: 360 * s
+            implicitHeight: toastCard.item ? toastCard.item.implicitHeight : 0
+
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "ukishima-waybar-notification-" + modelData.name
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+            anchors { top: true; right: true }
+            margins { top: 48 * s; right: 16 * s }
+
+            Loader {
+                id: toastCard
+                anchors.fill: parent
+                active: waybarNotification.activeNotif !== null
+
+                sourceComponent: Component {
+                    Item {
+                        width: waybarNotification.implicitWidth
+                        implicitHeight: toastContent.implicitHeight
+                            + 24 * waybarNotification.s
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 14 * waybarNotification.s
+                            color: Theme.tileBg
+                            border.width: 1
+                            border.color: Theme.hairSoft
+                        }
+
+                        Toast {
+                            id: toastContent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 14 * waybarNotification.s
+                            anchors.rightMargin: 14 * waybarNotification.s
+                            anchors.topMargin: 12 * waybarNotification.s
+                            s: waybarNotification.s
+                            live: waybarNotification.activeNotif !== null
+                            notif: waybarNotification.activeNotif
+                        }
+
+                        Text {
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: 12 * waybarNotification.s
+                            anchors.bottomMargin: 6 * waybarNotification.s
+                            visible: Notifs.popups.length > 1
+                            text: "+" + (Notifs.popups.length - 1)
+                            color: Theme.dim
+                            font.family: Theme.font
+                            font.pixelSize: 9 * waybarNotification.s
+                            font.weight: Font.DemiBold
+                        }
+                    }
                 }
             }
         }

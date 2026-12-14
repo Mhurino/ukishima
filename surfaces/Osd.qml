@@ -86,6 +86,8 @@ readonly property var sink: Pipewire.defaultAudioSink
     readonly property bool onFocusedMonitor: !Hyprland.focusedMonitor || Hyprland.focusedMonitor.name === screenName
 
     function flash(which) {
+        if (Flags.mainDisplay === "waybar" && (which === "workspace" || which === "volume"))
+            return false;
         if (!armed || suppressed)
             return false;
         if (which !== "workspace" && !onFocusedMonitor)

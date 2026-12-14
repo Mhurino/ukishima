@@ -18,6 +18,7 @@ Singleton {
     property alias time12h: adapter.time12h
     property alias clockSeconds: adapter.clockSeconds
     property alias mainDisplay: adapter.mainDisplay
+    property alias styleWaybar: adapter.styleWaybar
     property alias expandTo: adapter.expandTo
         property alias showGlyphs: adapter.showGlyphs
     property alias paletteMode: adapter.paletteMode
@@ -115,6 +116,7 @@ Singleton {
             property bool time12h: false
             property bool clockSeconds: false
             property string mainDisplay: "minimal"
+            property string styleWaybar: "islands"
             /** What the media card's Expand control opens: "media" keeps the surface as the main screen, "pill" swaps to the expanded pill. */
                         property string expandTo: "pill"
                         property bool showGlyphs: true

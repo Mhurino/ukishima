@@ -31,9 +31,20 @@ Item {
      * notification replaces the map.
      */
     property double deadline: 0
-    Component.onCompleted: deadline = Notifs.expireAt[notif.id] || (Date.now() + 3000)
+    function refreshDeadline() {
+        if (!root.notif)
+            return;
+        root.deadline = Notifs.expireAt[root.notif.id] || (Date.now() + 3000);
+    }
+
+    Component.onCompleted: refreshDeadline()
+    onNotifChanged: {
+        refreshDeadline();
+        expiryTimer.restart();
+    }
 
     Timer {
+        id: expiryTimer
         interval: Math.max(300, root.deadline - Date.now())
         running: root.deadline > 0 && root.live && root.notif.urgency !== NotificationUrgency.Critical
         onTriggered: Notifs.removePopup(root.notif)

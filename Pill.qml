@@ -7,10 +7,12 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
 import Quickshell.Bluetooth
+import Quickshell.Services.Pipewire
 import Quickshell.Hyprland
 import "Singletons"
 import "components"
 import "surfaces"
+import "themes/waybar" as WaybarTheme
 
 /**
  * The pill body. One element carries every state. Width/height driven by `state`
@@ -30,6 +32,7 @@ Item {
     property bool preloadSurfaces: false
     property var barWindow
     property string surface: ""
+    readonly property var waybarClock: clock
 
     // Il timer resta visibile sia durante il conteggio sia in pausa.
     readonly property bool countdownEngaged: Countdown.running || Countdown.paused
@@ -81,6 +84,19 @@ Item {
             pill.scheduleUnload(pill.prevSurface);
         }
         pill.prevSurface = pill.surface;
+        if (pill.waybar && pill.surface.length > 0) {
+            if (!pill.waybarAnchorPending) {
+                pill.waybarPopupAnchor = null;
+                pill.waybarPopupAlign = "center";
+            }
+            const ld = pill.loaders[pill.surface] ? pill.loaders[pill.surface]() : null;
+            pill.surfaceItem(ld);
+            pill.hoverLatch = false;
+            pill.expandLatch = false;
+        }
+        pill.waybarAnchorPending = false;
+        if (pill.surface.length > 0)
+            pill.waybarPopupName = pill.surface;
     }
     property bool monFullscreen: false
 
@@ -198,6 +214,7 @@ Item {
     }
     readonly property bool surfaceOpen: surface.length > 0
     property bool hoverLatch: false
+    property bool expandLatch: false
     property bool clipboardToastActive: false
 
     /**
@@ -233,7 +250,7 @@ Item {
         }
     }
 
-   readonly property bool expanded: surfaceOpen || held || hoverLatch
+    readonly property bool expanded: surfaceOpen || held || hoverLatch || expandLatch
     /**
      * True when this pill sits on the monitor Hyprland currently has focused.
      * Only used to drop the cursor latch on focus loss: `hidden` itself is
@@ -241,6 +258,66 @@ Item {
      * appearances retract on their own even on the focused monitor.
      */
     readonly property bool stripBar: Flags.mainDisplay === "strip"
+
+    readonly property bool waybar: Flags.mainDisplay === "waybar"
+    readonly property string waybarStyle: Flags.styleWaybar || "islands"
+    readonly property bool waybarRail: waybarStyle === "rail"
+    readonly property bool waybarIslands: waybarStyle === "islands"
+    readonly property bool waybarCapsule: waybarStyle === "capsule"
+    readonly property bool waybarBare: waybarStyle === "minimal"
+    readonly property real waybarCapsuleH: 34 * s
+    readonly property real waybarCapsuleTop: (restH - waybarCapsuleH) / 2
+    readonly property real waybarCapsuleMinShare: 0.62
+    readonly property bool waybarDrawer: waybar && mode === "hover"
+
+    property var waybarPopupAnchor: null
+    property string waybarPopupAlign: "right"
+    property bool waybarAnchorPending: false
+    property string waybarPopupName: ""
+
+    // Waybar panels are deliberately opaque: no Glass/pillOpacity alpha.
+    readonly property color waybarPanel: Theme.tileBg
+    readonly property color waybarChipBg: Qt.darker(Theme.tileBg, 1.12)
+    readonly property real barWidth: Math.max(restW, barWindow ? barWindow.width : 0)
+
+    readonly property var waybarPopupSize: (waybar && waybarPopupName && surfaces[waybarPopupName]
+            && surfaceLoaderActive(waybarPopupName))
+        ? surfaces[waybarPopupName].size()
+        : Qt.size(0, 0)
+    readonly property real waybarPopupW: Math.min(waybarPopupSize.width, barWidth - 16 * s)
+    readonly property real waybarPopupH: waybarPopupSize.height
+    readonly property real waybarPopupY: {
+        if (waybar && waybarCapsule && !waybarPopupAnchor)
+            return waybarTheme.capsuleItem.mapToItem(pill, 0, waybarTheme.capsuleItem.height).y + 6 * s;
+        return restH + 8 * s;
+    }
+    readonly property real waybarPopupX: {
+        if (!waybar || !waybarPopupName)
+            return 0;
+        const w = waybarPopupW;
+        let x = pill.width - w - 10 * s;
+        const a = pill.waybarPopupAnchor;
+        if (a) {
+            void a.x;
+            void a.width;
+            const p = a.mapToItem(pill, 0, 0);
+            if (pill.waybarPopupAlign === "center")
+                x = p.x + (a.width - w) / 2;
+            else if (pill.waybarPopupAlign === "left")
+                x = p.x;
+            else
+                x = p.x + a.width - w;
+        } else if (pill.settingsLike) {
+            x = pill.waybarCapsule
+                ? waybarTheme.capsuleItem.mapToItem(pill, waybarTheme.capsuleItem.width, 0).x - w
+                : pill.width - w - 10 * s;
+        } else if (pill.waybarCapsule && pill.waybarPopupAlign !== "center") {
+            x = waybarTheme.capsuleItem.mapToItem(pill, waybarTheme.capsuleItem.width, 0).x - w;
+        } else if (pill.waybarPopupAlign === "center") {
+            x = (pill.width - w) / 2;
+        }
+        return Math.max(8 * s, Math.min(x, pill.width - w - 8 * s));
+    }
 
     readonly property bool monFocused: {
         const m = Hyprland.focusedMonitor;
@@ -253,9 +330,10 @@ Item {
      * temporarily, so focus loss (or cursor exit, via graceTimer) is what
      * releases the latch. Outside auto-hide the pill's pin still holds.
      */
-    onMonFocusedChanged: if (!monFocused && Flags.autoHide) {
+    onMonFocusedChanged: if (!monFocused && (Flags.autoHide || waybarDrawer)) {
         revealSession = false;
         hoverLatch = false;
+        expandLatch = false;
     }
 
     /**
@@ -265,7 +343,7 @@ Item {
      * getting involved, so the pill must let them finish and then retract on
      * its own — transients hold the pill up, but they leave no latch behind.
      */
-    readonly property bool transientLive: osdActive || toastActive || quickChoosing || quickCounting
+    readonly property bool transientLive: toastActive || quickChoosing || quickCounting
 
     /**
      * True when the pill should retract off the top edge: auto-hide is on and
@@ -281,7 +359,7 @@ Item {
      * it, so a cursor sitting on the strip's edge cannot bounce it.
      */
     readonly property bool hidden: (monFullscreen && !osdActive && !clipboardToastActive)
-        || (Flags.autoHide && !revealSession && !expanded && !dragActive
+        || (Flags.autoHide && !waybar && !revealSession && !expanded && !dragActive
         && !transientLive && !clipboardToastActive && mode !== "game")
 
     /**
@@ -656,13 +734,13 @@ Item {
             return "quickChoose";
         if (quickCounting)
             return "quickCount";
-        if (toastActive && Notifs.toastCritical && !held)
+        if (toastActive && !waybar && Notifs.toastCritical && !held)
             return "toast";
         if (osdActive && !held)
             return "osd";
         if (clipboardToastActive && !held && Flags.mainDisplay === "strip")
             return "copyToast";
-        if (toastActive && !held)
+        if (toastActive && !waybar && !held)
             return "toast";
         if (expanded)
             return "hover";
@@ -680,6 +758,25 @@ Item {
 
     signal requestSurface(string name)
     signal requestClose()
+
+
+    function closeWaybarDrawer() {
+        hoverLatch = false;
+        expandLatch = false;
+        pinned = false;
+    }
+
+    function requestWaybarSurface(name, anchor, align) {
+        waybarPopupAnchor = anchor || null;
+        waybarPopupAlign = align || "right";
+        waybarAnchorPending = true;
+        requestSurface(name);
+    }
+
+    function surfaceLoaderActive(name) {
+        const ld = name && pill.loaders[name] ? pill.loaders[name]() : null;
+        return !!ld && ld.active === true;
+    }
 
     /**
      * Forward an arrow-key nudge to the open mixer's targeted fader. Returns true
@@ -953,7 +1050,9 @@ Item {
         osd:   () => Qt.size(osd.desiredW, osd.desiredH),
         copyToast: () => Qt.size(Math.max(150 * s, stripCopyToast.implicitWidth + 36 * s), restH - 6 * s),
         toast: () => Qt.size(toastW, toastLoader.item ? toastLoader.item.implicitHeight + 24 * s : restH),
-        hover: () => Qt.size(hoverW, hoverH),
+        hover: () => pill.waybar
+            ? Qt.size(pill.barWidth, restH)
+            : Qt.size(hoverW, hoverH),
         quickChoose: () => Qt.size(quickChooseW, quickChooseH),
         quickCount:  () => Qt.size(quickCountW, quickCountH),
         dragOver:    () => Qt.size(dragOverW, dragOverH),
@@ -961,6 +1060,8 @@ Item {
     })
 
     readonly property size targetSize: {
+        if (pill.waybar && ((pill.surfaceOpen && surfaces[mode]) || pill.mode === "toast"))
+            return Qt.size(pill.barWidth, restH);
         const sf = surfaces[mode];
         if (sf)
             return sf.size();
@@ -994,6 +1095,9 @@ Item {
 
         if (Flags.mainDisplay === "strip")
             return Qt.size(barWindow ? Math.max(0, barWindow.width - 10 * s) : 1920 * s, restH - 6 * s);
+
+        if (Flags.mainDisplay === "waybar")
+            return Qt.size(pill.barWidth, restH);
 
         return Qt.size(
             Math.max(restW, restRow.implicitWidth + 36 * s),
@@ -1073,7 +1177,7 @@ Item {
 
     LiquidGlass {
         id: bud
-        readonly property bool shown: pill.mode === "hover" && pill.hasMedia
+        readonly property bool shown: pill.mode === "hover" && pill.hasMedia && !pill.waybar
         property real budR: (budArea.containsMouse ? 15 : 12) * pill.s
         width: budR * 2
         height: budR * 2
@@ -1131,6 +1235,7 @@ Item {
     LiquidGlass {
         id: body
         anchors.fill: parent
+        visible: !pill.waybar || pill.mode === "game" || (pill.toastActive && pill.mode === "toast")
 
         /**
          * Corner flatness rides the morph curve so docking into the game bar
@@ -1162,6 +1267,13 @@ Item {
         }
 
     }
+    Rectangle {
+        id: gameBarBackdrop
+        anchors.fill: body
+        visible: pill.waybar && pill.mode === "game"
+        color: Theme.tileBg
+    }
+
 
     /**
      * Rest anchor for Ame: the 時 kanji centre. The idle outline condenses into
@@ -1237,8 +1349,9 @@ Item {
         heat: (pill.powerOpen && ldPower.item) ? ldPower.item.holdProgress : 0
         wake: pill.wakePoint
         wickDir: pill.powerOpen ? 1 : -1
-        form: pill.ameSurface ? pill.ameSurface.ameForm
-            : (pill.mode === "hover" && pill.hoverSoulGate ? "soul" : "off")
+        form: pill.waybar ? "off"
+            : (pill.ameSurface ? pill.ameSurface.ameForm
+                : (pill.mode === "hover" && pill.hoverSoulGate ? "soul" : "off"))
         point: pill.ameSurface
             ? Qt.point(pill.ameSurface.x + pill.ameSurface.amePoint.x,
                        pill.ameSurface.y + pill.ameSurface.amePoint.y)
@@ -2026,10 +2139,19 @@ Workspaces {
 
     }
 
+    WaybarTheme.Waybar {
+        id: waybarTheme
+        anchors.fill: parent
+        z: 40
+        visible: pill.waybar
+        pill: pill
+        clock: pill.waybarClock
+    }
+
     Item {
         id: mainDisplayFace
         anchors.fill: parent
-        visible: pill.specialView === "" && pill.mode === "rest"
+        visible: pill.specialView === "" && pill.mode === "rest" && !pill.waybar
         opacity: visible ? Math.pow(pill.morphCloseness, 1.5) : 0
 
         Item {
@@ -2718,7 +2840,7 @@ Workspaces {
         id: hover
         anchors.fill: parent
         opacity: pill.mode === "hover" ? Math.pow(pill.morphCloseness, 1.2) : 0
-        visible: true
+        visible: !pill.waybar
         Behavior on opacity { NumberAnimation { duration: pill.mode === "hover" ? Motion.fast : 40 } }
 
         readonly property bool live: pill.mode === "hover"
@@ -3418,8 +3540,36 @@ onClicked: {
         }
     }
 
-    Loader {
+Item {
+    id: surfaceHost
+    x: pill.waybar && pill.waybarPopupName ? pill.waybarPopupX : 0
+    y: pill.waybar && pill.waybarPopupName ? pill.waybarPopupY : 0
+    width: pill.waybar && pill.waybarPopupName ? pill.waybarPopupW : pill.width
+    height: pill.waybar && pill.waybarPopupName ? pill.waybarPopupH : pill.height
+    visible: pill.waybar && pill.surfaceOpen
+    z: 60
+
+    opacity: pill.waybar ? (pill.surfaceOpen ? 1 : 0) : 1
+    Behavior on opacity { NumberAnimation { duration: Motion.standard; easing.type: Motion.easeStandard } }
+    transformOrigin: Item.Top
+    scale: pill.waybar ? (pill.surfaceOpen ? 1 : 0.97) : 1
+    Behavior on scale { NumberAnimation { duration: Motion.standard; easing.type: Motion.easeStandard } }
+    transform: Translate {
+        y: pill.waybar ? (pill.surfaceOpen ? 0 : -10 * pill.s) : 0
+        Behavior on y { NumberAnimation { duration: Motion.standard; easing.type: Motion.easeStandard } }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: pill.waybar
+        radius: 16 * pill.s
+        color: pill.waybarPanel
+        border.width: 1
+        border.color: Theme.hairSoft
+    }
+}    Loader {
         id: ldMixer
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Mixer {
@@ -3431,6 +3581,7 @@ onClicked: {
 
     Loader {
         id: ldScratch
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Scratchpad {
@@ -3443,6 +3594,7 @@ onClicked: {
 
     Loader {
         id: ldTimer
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: TimerSurface {
@@ -3455,6 +3607,7 @@ onClicked: {
 
     Loader {
         id: ldCalendar
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Calendar {
@@ -3466,6 +3619,7 @@ onClicked: {
 
     Loader {
         id: ldWeather
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Flags.styleWeather === "breeze"
@@ -3494,6 +3648,7 @@ onClicked: {
 
     Loader {
         id: ldLauncher
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Launcher {
@@ -3506,6 +3661,7 @@ onClicked: {
 
     Loader {
         id: ldClip
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Clipboard {
@@ -3518,6 +3674,7 @@ onClicked: {
 
     Loader {
         id: ldWall
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Wallpaper {
@@ -3530,6 +3687,7 @@ onClicked: {
 
     Loader {
         id: ldPower
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Power {
@@ -3542,6 +3700,7 @@ onClicked: {
 
     Loader {
         id: ldMedia
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Media {
@@ -3562,6 +3721,7 @@ onClicked: {
 
     Loader {
         id: ldBeats
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Beats {
@@ -3574,6 +3734,7 @@ onClicked: {
 
     Loader {
         id: ldLink
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Link {
@@ -3586,6 +3747,7 @@ onClicked: {
 
     Loader {
         id: ldWifi
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: WifiSurface {
@@ -3598,6 +3760,7 @@ onClicked: {
 
     Loader {
         id: ldBt
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: BtSurface {
@@ -3610,6 +3773,7 @@ onClicked: {
 
     Loader {
         id: ldBattery
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: BatterySurface {
@@ -3622,6 +3786,7 @@ onClicked: {
 
     Loader {
         id: ldRecorder
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Recorder {
@@ -3635,6 +3800,7 @@ onClicked: {
 
     Loader {
         id: ldSysmon
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: SysmonSurface {
@@ -3647,6 +3813,7 @@ onClicked: {
 
     Loader {
         id: ldAppearance
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Appearance {
@@ -3660,6 +3827,7 @@ onClicked: {
 
     Loader {
         id: ldDisplay
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: DisplaySurface {
@@ -3673,6 +3841,7 @@ onClicked: {
 
     Loader {
         id: ldTheme
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: ThemeSurface {
@@ -3686,6 +3855,7 @@ onClicked: {
 
     Loader {
         id: ldInterface
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: InterfaceSurface {
@@ -3699,6 +3869,7 @@ onClicked: {
 
     Loader {
         id: ldRightClick
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: RightClickSurface {
@@ -3712,6 +3883,7 @@ onClicked: {
 
     Loader {
         id: ldStyles
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: SurfaceStyles {
@@ -3725,6 +3897,7 @@ onClicked: {
 
     Loader {
         id: ldDock
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: DockSurface {
@@ -3737,6 +3910,7 @@ onClicked: {
 
     Loader {
         id: ldProfile
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: Profile {
@@ -3750,6 +3924,7 @@ onClicked: {
 
     Loader {
         id: ldFontpicker
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: FontPicker {
@@ -3763,6 +3938,7 @@ onClicked: {
 
     Loader {
         id: ldWallpaperSettings
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: WallpaperSettings {
@@ -3776,6 +3952,7 @@ onClicked: {
 
     Loader {
         id: ldModules
+        parent: pill.waybar ? surfaceHost : pill
         active: false
         anchors.fill: parent
         sourceComponent: ModulesSurface {
@@ -3838,7 +4015,7 @@ onClicked: {
 
     Loader {
         id: toastLoader
-        active: pill.toastActive
+        active: pill.toastActive && !pill.waybar
         anchors.fill: parent
         anchors.topMargin: 12 * pill.s
         anchors.leftMargin: 16 * pill.s

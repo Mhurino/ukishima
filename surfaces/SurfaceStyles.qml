@@ -16,19 +16,26 @@ SettingsSurface {
             Flags.styleMedia = "default";
         if (["default", "breeze"].indexOf(Flags.styleWeather) < 0)
             Flags.styleWeather = "default";
+        if (Flags.styleWaybar === "minimal")
+            Flags.styleWaybar = "flat";
+        if (["flat", "rail", "islands", "capsule"].indexOf(Flags.styleWaybar) < 0)
+            Flags.styleWaybar = "islands";
     }
 
+
+    readonly property var waybarStyleChoices: [
+        { label: "Flat", value: "flat" },
+        { label: "Rail", value: "rail" },
+        { label: "Islands", value: "islands" },
+        { label: "Capsule", value: "capsule" }
+    ]
+
     readonly property var displayChoices: [
+        { label: "Waybar", value: "waybar" },
         { label: "Dynamic", value: "custom" },
         { label: "Status", value: "minimal" },
         { label: "Classic", value: "classic" },
         { label: "System", value: "system" },
-        {
-            label: "Strip",
-            value: "strip",
-            enabled: Flags.dockPosition !== "top-left"
-                && Flags.dockPosition !== "top-right"
-        }
     ]
 
     readonly property var mediaStyleChoices: [
@@ -50,42 +57,36 @@ SettingsSurface {
         { label: "Breeze", value: "breeze" }
     ]
 
-    rows: [
-        {
-            item: pillStyleRow,
-            kind: "seg",
-            vals: ["custom", "minimal", "classic", "system", "strip"],
-            get: function () { return Flags.mainDisplay; },
-            set: function (v) {
-                if (v === "strip"
-                        && (Flags.dockPosition === "top-left"
-                            || Flags.dockPosition === "top-right"))
-                    return;
-                Flags.mainDisplay = v;
+    rows: {
+        var out = [
+            {
+                item: pillStyleRow,
+                kind: "seg",
+                vals: ["custom", "minimal", "classic", "system", "waybar"],
+                get: function () { return Flags.mainDisplay; },
+                set: function (v) {
+                    Flags.mainDisplay = v;
+                }
             }
-        },
-        {
-            item: mediaStyleRow,
-            kind: "seg",
-            vals: ["default", "matrix", "cassette"],
-            get: function () { return Flags.styleMedia; },
-            set: function (v) { Flags.styleMedia = v; }
-        },
-        {
-            item: scratchStyleRow,
-            kind: "seg",
-            vals: ["default", "cassette", "index", "console", "ash"],
-            get: function () { return Flags.styleScratch; },
-            set: function (v) { Flags.styleScratch = v; }
-        },
-        {
-            item: weatherStyleRow,
-            kind: "seg",
-            vals: ["default", "breeze"],
-            get: function () { return Flags.styleWeather; },
-            set: function (v) { Flags.styleWeather = v; }
+        ];
+
+        if (Flags.mainDisplay === "waybar") {
+            out.push({
+                item: waybarStyleRow,
+                kind: "seg",
+                vals: ["flat", "rail", "islands", "capsule"],
+                get: function () { return Flags.styleWaybar; },
+                set: function (v) { Flags.styleWaybar = v; }
+            });
         }
-    ]
+
+        out.push(
+            { item: mediaStyleRow, kind: "seg", vals: ["default", "matrix", "cassette"], get: function () { return Flags.styleMedia; }, set: function (v) { Flags.styleMedia = v; } },
+            { item: scratchStyleRow, kind: "seg", vals: ["default", "cassette", "index", "console", "ash"], get: function () { return Flags.styleScratch; }, set: function (v) { Flags.styleScratch = v; } },
+            { item: weatherStyleRow, kind: "seg", vals: ["default", "breeze"], get: function () { return Flags.styleWeather; }, set: function (v) { Flags.styleWeather = v; } }
+        );
+        return out;
+    }
 
     Column {
         id: content
@@ -118,15 +119,35 @@ SettingsSurface {
                 open: root.openPicker === 1
                 onRequestToggle: root.openPicker = root.openPicker === 1 ? 0 : 1
                 onPicked: (v) => {
-                    if (v === "strip"
-                            && (Flags.dockPosition === "top-left"
-                                || Flags.dockPosition === "top-right"))
-                        return;
                     Flags.mainDisplay = v;
                     root.openPicker = 0;
                 }
             }
         }
+
+        SettingsRow {
+            id: waybarStyleRow
+            surface: root
+            name: "Waybar style"
+            icon: "panel-top"
+            visible: Flags.mainDisplay === "waybar"
+            sub: "Original Waybar geometry and panel style"
+            z: root.openPicker === 5 ? 20 : 0
+            last: false
+
+            SettingsDropdown {
+                s: root.s
+                options: root.waybarStyleChoices
+                value: Flags.styleWaybar
+                open: root.openPicker === 5
+                onRequestToggle: root.openPicker = root.openPicker === 5 ? 0 : 5
+                onPicked: (v) => {
+                    Flags.styleWaybar = v;
+                    root.openPicker = 0;
+                }
+            }
+        }
+
 
         SettingsRow {
             id: mediaStyleRow

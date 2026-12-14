@@ -18,13 +18,16 @@ Rectangle {
     property bool pressed: false
     property bool active: false
 
-    readonly property bool glassy: Flags.glass && !Theme.oled
+    readonly property bool waybarSolid: Flags.mainDisplay === "waybar"
+    readonly property bool glassy: Flags.glass && !Theme.oled && !glass.waybarSolid
     readonly property real veilAlpha: glass.glassy
         ? Math.min(0.3, glass.veil)
         : 0
     readonly property real styleTint: glass.materialOpacity >= 0
         ? glass.materialOpacity : (glass.style === "clear" ? 0.62 : 0.78)
     readonly property real tintAlpha: {
+        if (glass.waybarSolid)
+            return 1;
         if (!glass.glassy)
             return glass.legacyOpacity;
         if (Theme.oled)

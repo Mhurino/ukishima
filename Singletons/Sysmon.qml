@@ -228,8 +228,8 @@ Singleton {
     }
 
     Timer {
-        interval: 500
-        running: root.open
+        interval: root.open ? 500 : 10000
+        running: root.open || Flags.mainDisplay === "waybar"
         repeat: true
         onTriggered: if (!fastProc.running) fastProc.running = true
     }
