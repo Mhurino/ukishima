@@ -116,6 +116,22 @@ Item {
     readonly property bool held: pinned || forcePinned
     readonly property bool mixerOpen: surface === "mixer"
     readonly property bool calendarOpen: surface === "calendar"
+    property bool calendarSidePanelLatch: false
+    readonly property real calendarCollapsedWidth: ldCalendar.item
+        ? (ldCalendar.item.gridW + 36 * s) : 318 * s
+    readonly property bool calendarSidePanelExpanded: calendarOpen && !waybar && calendarSidePanelLatch
+    onCalendarOpenChanged: if (!calendarOpen) calendarSidePanelLatch = false
+    onWidthChanged: if (calendarSidePanelLatch && ldCalendar.item
+        && ldCalendar.item.editorShown !== true && width <= calendarCollapsedWidth + 1 * s)
+            calendarSidePanelLatch = false
+
+    Connections {
+        target: ldCalendar.item
+        function onEditorShownChanged() {
+            if (ldCalendar.item && ldCalendar.item.editorShown === true)
+                pill.calendarSidePanelLatch = true;
+        }
+    }
     // Keep calendar reminders alive even when the Calendar surface is closed.
     readonly property int calendarEventsAlive: Events.events.length
     readonly property bool weatherOpen: surface === "weather"
@@ -142,12 +158,14 @@ Item {
     readonly property bool fontpickerOpen: surface === "fontpicker"
     readonly property bool wallpaperSettingsOpen: surface === "wallpapersettings"
     readonly property bool profileOpen: surface === "profile"
+    readonly property bool calendarSettingsOpen: surface === "calendarsettings"
     readonly property bool dockOpen: surface === "dock"
     readonly property bool modulesOpen: surface === "modules"
     readonly property bool settingsLike:
         appearanceOpen || displayOpen || themeOpen || interfaceOpen
         || rightclickOpen || surfacestylesOpen
-        || fontpickerOpen || wallpaperSettingsOpen || profileOpen || dockOpen || modulesOpen
+        || fontpickerOpen || wallpaperSettingsOpen || profileOpen || calendarSettingsOpen
+        || dockOpen || modulesOpen
     readonly property bool hasMedia: Players.list.length > 0
 
     readonly property var netDevices: (typeof Networking !== "undefined" && Networking && Networking.devices) ? Networking.devices.values : []
@@ -531,6 +549,7 @@ Item {
         modules:    { size: () => Qt.size(appearanceW, surfaceItem(ldModules).implicitHeight + 29 * s), ame: () => surfaceItem(ldModules) },
         fontpicker: { size: () => Qt.size(fontpickerW, surfaceItem(ldFontpicker).implicitHeight + 29 * s), ame: () => surfaceItem(ldFontpicker) },
         wallpapersettings: { size: () => Qt.size(appearanceW, surfaceItem(ldWallpaperSettings).implicitHeight + 29 * s), ame: () => surfaceItem(ldWallpaperSettings) },
+        calendarsettings: { size: () => Qt.size(appearanceW, surfaceItem(ldCalendarSettings).implicitHeight + 29 * s), ame: () => surfaceItem(ldCalendarSettings) },
         profile:   { size: () => { const it = surfaceItem(ldProfile); return Qt.size(profileW, it.implicitHeight + 29 * s); }, ame: () => surfaceItem(ldProfile) }
     })
 
@@ -564,6 +583,7 @@ Item {
         modules: () => ldModules,
         fontpicker: () => ldFontpicker,
         wallpapersettings: () => ldWallpaperSettings,
+        calendarsettings: () => ldCalendarSettings,
         profile: () => ldProfile
     })
 
@@ -825,6 +845,8 @@ Item {
             return ldFontpicker.item;
         if (pill.wallpaperSettingsOpen)
             return ldWallpaperSettings.item;
+        if (pill.calendarSettingsOpen)
+            return ldCalendarSettings.item;
         if (pill.profileOpen)
             return ldProfile.item;
         return null;
@@ -913,7 +935,8 @@ Item {
             pill.requestSurface("theme");
             return;
         }
-        if (pill.displayOpen || pill.themeOpen || pill.interfaceOpen || pill.profileOpen) {
+        if (pill.displayOpen || pill.themeOpen || pill.interfaceOpen
+                || pill.profileOpen || pill.calendarSettingsOpen) {
             pill.requestSurface("appearance");
             return;
         }
@@ -3905,6 +3928,20 @@ Item {
             open: pill.dockOpen
             morphCloseness: pill.morphCloseness
             onRequestClose: pill.requestClose()
+        }
+    }
+
+    Loader {
+        id: ldCalendarSettings
+        parent: pill.waybar ? surfaceHost : pill
+        active: false
+        anchors.fill: parent
+        sourceComponent: CalendarSettings {
+            s: pill.s
+            open: pill.calendarSettingsOpen
+            morphCloseness: pill.morphCloseness
+            onRequestClose: pill.requestClose()
+            onRequestSurface: (name) => pill.requestSurface(name)
         }
     }
 

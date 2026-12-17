@@ -31,3 +31,4 @@ Scratchpad Scratchpad.qml
 TimerSurface TimerSurface.qml
 RightClickSurface RightClickSurface.qml
 SurfaceStyles SurfaceStyles.qml
+CalendarSettings CalendarSettings.qml

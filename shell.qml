@@ -394,7 +394,7 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
             Region {
                 id: pillRegion
                 readonly property real baseW: Math.max(pill.width, pill.targetW)
-                x: pill.x + (pill.width - baseW) / 2
+                x: pill.calendarSidePanelExpanded ? pill.x : pill.x + (pill.width - baseW) / 2
                 y: pill.y
                 width: baseW + pill.inputPadRight
                 height: Math.max(pill.height, pill.targetH)
@@ -590,6 +590,9 @@ function calendar(mon: string): void { root.toggleSurface(mon, "calendar"); }
                     anchors.top: parent.top
                     anchors.topMargin: (pill.stripBar || pill.waybar || pill.mode === "game") ? 0 : Math.max(0, overlay.topGap - 3 * overlay.s)
                     anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.horizontalCenterOffset: pill.calendarSidePanelExpanded
+                        ? (pill.width - pill.calendarCollapsedWidth) / 2
+                        : 0
 
                     Behavior on anchors.topMargin {
                         NumberAnimation {

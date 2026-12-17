@@ -6,6 +6,7 @@ This page is the map of the user-facing features in this fork. The detailed oper
 - [Application Dock](DOCK.md)
 - [Media and Beats](MEDIA-BEATS.md)
 - [Screen recording, replay, and audio mixer](RECORDING-AUDIO.md)
+- [Calendar](CALENDAR.md)
 - [System surfaces and Hyprland workflows](SYSTEM-SURFACES.md)
 - [Waywallen integration](WAYWALLEN.md)
 
@@ -124,7 +125,7 @@ The Interface page exposes:
 
 The fork also includes the following integrated surfaces. Their controls and prerequisites are described in [System surfaces and Hyprland workflows](SYSTEM-SURFACES.md).
 
-- **Calendar** — local all-day and timed events, multi-day spans, monthly/yearly recurrence, and timed reminders.
+- **Calendar** — separate offline and Nextcloud modes, cached CalDAV events, event creation, guarded deletion, and a scrollable details panel. See [Calendar](CALENDAR.md).
 - **Launcher** — fuzzy-ranked application search, launch history, calculator expressions, and AppImage entry management.
 - **Inbox/Link** — notifications grouped by application, with unread tracking and bulk dismissal.
 - **Wi-Fi** — NetworkManager connections, saved profiles, password entry, and a configurable hotspot.

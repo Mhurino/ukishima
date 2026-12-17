@@ -29,6 +29,133 @@ PillSurface {
     mBottom: 16
 
     readonly property var loc: Qt.locale("en_US")
+    readonly property bool remoteMode: CalendarConfig.mode === "nextcloud"
+    property string remoteStatus: ""
+    property var deleteCandidate: null
+
+    function scheduleRemoteRefresh() {
+        if (root.active && root.remoteMode)
+            remoteRefreshTimer.restart();
+    }
+
+    function requestRemoteDeleteConfirmation(itemData) {
+        if (!root.remoteMode || !itemData)
+            return;
+        if (!itemData.href || !itemData.etag || !itemData.uid) {
+            root.remoteStatus = "Questo elemento non ha un ETag/UID valido. Aggiorna il calendario prima di cancellarlo.";
+            return;
+        }
+        if (String(itemData.componentType || "VEVENT").toUpperCase() === "VFREEBUSY") {
+            root.remoteStatus = "Le informazioni di disponibilità non sono eliminabili da questa schermata.";
+            return;
+        }
+        root.deleteCandidate = itemData;
+    }
+
+    function confirmRemoteDelete() {
+        if (!root.deleteCandidate)
+            return;
+        if (CalDAV.deleteEvent(root.deleteCandidate))
+            root.remoteStatus = "Cancellazione richiesta a Nextcloud…";
+    }
+
+    function restoreVisibleRemoteCache() {
+        var found = Events.useRemoteCache(root.viewYear, root.viewMonth);
+        if (found) {
+            root.remoteStatus = "Showing saved events"
+                + (Events.remoteCacheSyncedAt.length > 0
+                    ? " · last sync " + Events.remoteCacheSyncedAt : "") + ".";
+        } else {
+            root.remoteStatus = "No saved copy for this month yet. Syncing with Nextcloud…";
+        }
+    }
+
+    function requestRemoteRefresh() {
+        if (!root.active || !root.remoteMode || CalDAV.eventLoading
+                || CalDAV.eventSaving || CalDAV.eventDeleting)
+            return;
+        remoteRefreshTimer.stop();
+        if (CalDAV.connected) {
+            CalDAV.refreshEvents(root.viewYear, root.viewMonth);
+        } else if (CalendarConfig.serverUrl.length > 0 && CalendarConfig.username.length > 0) {
+            CalDAV.restoreConnection();
+        } else {
+            root.remoteStatus = "Connect to Nextcloud in Settings → Calendar first.";
+        }
+    }
+
+    Timer {
+        id: remoteRefreshTimer
+        interval: 300
+        repeat: false
+        onTriggered: root.requestRemoteRefresh()
+    }
+
+    // Pick up changes made on the phone while this calendar stays open.
+    Timer {
+        interval: 300000
+        repeat: true
+        running: root.active && root.remoteMode
+        onTriggered: root.scheduleRemoteRefresh()
+    }
+
+    Connections {
+        target: CalDAV
+        function onConnectedChanged() {
+            if (CalDAV.connected && root.active && root.remoteMode)
+                root.scheduleRemoteRefresh();
+        }
+        function onEventsLoaded(items, year, month, message) {
+            if (!root.active || !root.remoteMode)
+                return;
+            if (Number(year) !== root.viewYear || Number(month) !== root.viewMonth) {
+                root.scheduleRemoteRefresh();
+                return;
+            }
+            // A partial response must not replace a complete saved snapshot.
+            if (message.indexOf("Some calendars could not be read:") !== -1) {
+                root.remoteStatus = message + (Events.remoteCacheHit
+                    ? " Showing the last saved copy." : " The partial result was not cached.");
+                return;
+            }
+            Events.setRemoteEvents(items, year, month, true);
+            root.remoteStatus = message;
+        }
+        function onEventLoadFailed(message, year, month) {
+            if (!root.active || !root.remoteMode)
+                return;
+            if (Number(year) !== root.viewYear || Number(month) !== root.viewMonth) {
+                root.scheduleRemoteRefresh();
+                return;
+            }
+            // Keep the last valid cache in memory; a network failure is not an empty calendar.
+            root.remoteStatus = message + (Events.remoteCacheHit
+                ? " Showing the last saved local copy." : "");
+        }
+    }
+
+    Connections {
+        target: CalDAV
+        function onEventCreated(message, uid) {
+            root.remoteStatus = message;
+            editor.clearForm();
+            root.scheduleRemoteRefresh();
+        }
+        function onEventCreateFailed(message) {
+            root.remoteStatus = message;
+        }
+        function onEventDeleted(message, href, uid) {
+            root.deleteCandidate = null;
+            root.remoteStatus = message;
+            root.scheduleRemoteRefresh();
+        }
+        function onEventDeleteFailed(message) {
+            root.deleteCandidate = null;
+            root.remoteStatus = message;
+            // A conflict, refresh the current snapshot before the next attempt.
+            root.scheduleRemoteRefresh();
+        }
+    }
 
     readonly property date today: sysClock.date
     property int viewYear: today.getFullYear()
@@ -42,8 +169,8 @@ PillSurface {
     readonly property real rowGap: 2 * s
 
     readonly property real gridW: 282 * s
-    readonly property real editorW: 196 * s
-    readonly property real gutter: 16 * s
+    readonly property real editorW: 220 * s
+    readonly property real gutter: 18 * s
 
     readonly property bool editorShown: selectedDate.length > 0
 
@@ -100,7 +227,7 @@ PillSurface {
     /** The editor adds its column and divider gutter only when visible. */
     implicitWidth: gridW + (editorShown ? editorW + gutter : 0)
 
-    implicitHeight: editorShown ? Math.max(gridHeight, edCol.implicitHeight) : gridHeight
+    implicitHeight: gridHeight + (remoteMode ? 21 * s : 0)
 
     readonly property bool todayVisible: viewMonth === today.getMonth()
         && viewYear === today.getFullYear()
@@ -223,7 +350,26 @@ PillSurface {
         Qt.callLater(function() { titleField.forceActiveFocus(); });
     }
 
-    onActiveChanged: if (active) resetToday()
+    onActiveChanged: if (active) {
+        resetToday();
+        if (root.remoteMode) {
+            root.restoreVisibleRemoteCache();
+            root.scheduleRemoteRefresh();
+        } else {
+            Events.useLocalEvents();
+            root.remoteStatus = "";
+        }
+    }
+    onViewMonthChanged: {
+        if (root.active && root.remoteMode)
+            root.restoreVisibleRemoteCache();
+        root.scheduleRemoteRefresh();
+    }
+    onViewYearChanged: {
+        if (root.active && root.remoteMode)
+            root.restoreVisibleRemoteCache();
+        root.scheduleRemoteRefresh();
+    }
 
     Item {
         id: gridPane
@@ -276,6 +422,7 @@ PillSurface {
 
                 Rectangle {
                     id: addEventShortcut
+                    visible: true
                     width: 22 * root.s
                     height: 22 * root.s
                     radius: Motion.rSmall * root.s
@@ -303,6 +450,40 @@ PillSurface {
                         title: "Add event"
                         desc: "Create an event for today"
                         show: addEventArea.containsMouse
+                    }
+                }
+
+                Rectangle {
+                    id: remoteRefreshButton
+                    visible: root.remoteMode
+                    width: 22 * root.s
+                    height: 22 * root.s
+                    radius: Motion.rSmall * root.s
+                    color: remoteRefreshArea.containsMouse ? Theme.frameBg : "transparent"
+                    border.width: remoteRefreshArea.containsMouse ? 1 : 0
+                    border.color: Theme.frameBorder
+
+                    GlyphIcon {
+                        anchors.centerIn: parent
+                        width: 15 * root.s
+                        height: 15 * root.s
+                        name: "refresh"
+                        color: CalDAV.eventLoading ? Theme.flameGlow : Theme.iconDim
+                        stroke: 1.8
+                    }
+                    MouseArea {
+                        id: remoteRefreshArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        enabled: !CalDAV.eventLoading
+                        preventStealing: true
+                        propagateComposedEvents: false
+                        onPressed: function(mouse) { mouse.accepted = true; }
+                        onClicked: function(mouse) {
+                            mouse.accepted = true;
+                            root.requestRemoteRefresh();
+                        }
                     }
                 }
 
@@ -500,6 +681,22 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                 root.pickingEnd = false;
             }
         }
+
+        Text {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: grid.bottom
+            anchors.topMargin: 6 * root.s
+            visible: root.remoteMode
+            text: root.remoteStatus.length > 0 ? root.remoteStatus
+                : (CalDAV.eventLoading ? "Loading Nextcloud events…" : "Nextcloud read-only calendar")
+            color: root.remoteStatus.indexOf("Loaded ") === 0 ? Theme.flameGlow : Theme.faint
+            font.family: Theme.font
+            font.pixelSize: 8.2 * root.s
+            wrapMode: Text.WordWrap
+            maximumLineCount: 2
+            elide: Text.ElideRight
+        }
     }
 
     Rectangle {
@@ -521,6 +718,9 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: root.editorShown ? root.editorW : 0
+        Behavior on width {
+            NumberAnimation { duration: Motion.morph; easing.type: Motion.easeMorph; easing.bezierCurve: Motion.morphCurve }
+        }
         clip: true
         visible: width > 1
         opacity: root.editorShown ? 1 : 0
@@ -586,6 +786,18 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                 return;
             var t = editor.mode === "timed" ? editor.cleanTime(startVal) : "";
             var e = editor.mode === "timed" ? editor.cleanTime(endVal) : "";
+            if (root.remoteMode) {
+                CalDAV.createEvent({
+                    date: root.selectedDate,
+                    endDate: editor.recur !== "" ? "" : root.selEndDate,
+                    time: t,
+                    endTime: e,
+                    title: titleVal.trim(),
+                    recur: editor.recur,
+                    allDay: editor.mode === "allday"
+                });
+                return;
+            }
             Events.add(root.selectedDate, editor.recur !== "" ? "" : root.selEndDate,
                        t, e, titleVal.trim(), editor.recur);
             clearForm();
@@ -594,11 +806,43 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
 
         onWidthChanged: if (width < 1) { clearForm(); mode = "allday"; }
 
+        Flickable {
+            id: editorScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: width
+            contentHeight: edCol.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            interactive: root.editorShown && contentHeight > height
+
+            // Scroll only the right-hand drawer. The month grid on the left
+            // remains outside this Flickable and never moves with the wheel.
+            WheelHandler {
+                enabled: root.editorShown && editorScroll.contentHeight > editorScroll.height
+                target: null
+                orientation: Qt.Vertical
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                onWheel: function(event) {
+                    var delta = Number(event.pixelDelta.y || 0);
+                    if (delta === 0)
+                        delta = Number(event.angleDelta.y || 0) / 120 * 44 * root.s;
+                    if (delta === 0)
+                        return;
+                    var limit = Math.max(0, editorScroll.contentHeight - editorScroll.height);
+                    editorScroll.contentY = Math.max(0, Math.min(limit, editorScroll.contentY - delta));
+                    event.accepted = true;
+                }
+            }
+
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+                width: 4 * root.s
+            }
+
         Column {
             id: edCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
+            width: editorScroll.width
             spacing: 8 * root.s
 
             Text {
@@ -619,28 +863,25 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                 color: Theme.hair
             }
 
-            /** Capped so a day stacked with events scrolls instead of growing the surface. */
-            Item {
+            Text {
+                visible: root.remoteMode
                 width: parent.width
-                height: edFlick.height
+                text: CalDAV.eventSaving ? CalDAV.eventSaveMessage : "New appointments are saved to Nextcloud · Personale. Remove remote items with the close control; editing their details is not available yet."
+                color: Theme.faint
+                font.family: Theme.font
+                font.pixelSize: 8.8 * root.s
+                wrapMode: Text.WordWrap
+            }
 
-                Flickable {
-                    id: edFlick
-                    width: parent.width
-                    height: Math.min(edList.implicitHeight, 230 * root.s)
-                    contentHeight: edList.implicitHeight
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    onContentHeightChanged: returnToBounds()
-
-                    Column {
+            /** Capped so a day stacked with events scrolls instead of growing the surface. */
+            Column {
                         id: edList
-                        width: edFlick.width
+                        width: parent.width
                         spacing: 4 * root.s
 
                         Text {
                             visible: editor.dayEvents.length === 0
-                            text: "Nothing yet"
+                            text: root.remoteMode ? "No Nextcloud events on this day" : "Nothing yet"
                             color: Theme.faint
                             font.family: Theme.font
                             font.pixelSize: 11 * root.s
@@ -669,9 +910,24 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                                     var timePart = t.length === 0 ? "all day"
                                         : (e.length > 0 ? t + "–" + e : t);
                                     var base = datePart.length > 0 ? datePart + " · " + timePart : timePart;
+                                    if (evRow.modelData.isTask) {
+                                        var taskStatus = String(evRow.modelData.taskStatus || "").toUpperCase();
+                                        base = taskStatus === "COMPLETED" ? "task · completed · " + base : "task · " + base;
+                                    }
                                     var r = evRow.modelData.recur;
-                                    if (r === "year") return "every year · " + base;
-                                    if (r === "month") return "every month · " + base;
+                                    if (r === "year") base = "every year · " + base;
+                                    if (r === "month") base = "every month · " + base;
+                                    var kind = String(evRow.modelData.componentType || "VEVENT").toUpperCase();
+                                    if (kind === "VTODO" && !evRow.modelData.isTask) base = "task · " + base;
+                                    if (kind === "VJOURNAL") base = "note · " + base;
+                                    if (kind === "VFREEBUSY") base = String(evRow.modelData.freeBusyType || "BUSY").toLowerCase().replace(/-/g, " ") + " · " + base;
+                                    var labels = [];
+                                    var sourceName = String(evRow.modelData.calendarName || "").trim();
+                                    if (sourceName.length > 0) labels.push(sourceName);
+                                    var categories = Array.isArray(evRow.modelData.categories)
+                                        ? evRow.modelData.categories : [];
+                                    if (categories.length > 0) labels.push("Etichette: " + categories.join(", "));
+                                    if (labels.length > 0) base += " · " + labels.join(" · ");
                                     return base;
                                 }
 
@@ -713,6 +969,9 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
 
                                 Item {
                                     id: evDel
+                                    visible: !root.remoteMode || (root.remoteMode
+                                        && evRow.modelData.href && evRow.modelData.etag && evRow.modelData.uid
+                                        && String(evRow.modelData.componentType || "VEVENT").toUpperCase() !== "VFREEBUSY")
                                     anchors.right: parent.right
                                     anchors.rightMargin: 7 * root.s
                                     anchors.top: parent.top
@@ -735,20 +994,17 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                                         anchors.margins: -5 * root.s
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: Events.remove(evRow.modelData.id)
+                                        onClicked: {
+                                            if (root.remoteMode)
+                                                root.requestRemoteDeleteConfirmation(evRow.modelData);
+                                            else
+                                                Events.remove(evRow.modelData.id);
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                WheelScroller {
-                    anchors.fill: parent
-                    s: root.s
-                    flick: edFlick
-                }
-            }
 
             Rectangle {
                 width: parent.width
@@ -759,6 +1015,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
             Row {
                 width: parent.width
                 spacing: 8 * root.s
+                visible: true
 
                 Item {
                     width: parent.width - addBtn.width - 8 * root.s
@@ -807,7 +1064,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
 
                     Text {
                         anchors.centerIn: parent
-                        text: "+"
+                        text: CalDAV.eventSaving ? "…" : "+"
                         color: addBtn.armed ? Theme.vermLit : Theme.iconDim
                         font.family: Theme.font
                         font.pixelSize: 18 * root.s
@@ -818,6 +1075,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                         id: addArea
                         anchors.fill: parent
                         hoverEnabled: true
+                        enabled: !CalDAV.eventSaving
                         cursorShape: Qt.PointingHandCursor
                         onClicked: editor.commit()
                     }
@@ -825,6 +1083,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
             }
 
             SettingsSeg {
+                visible: true
                 s: root.s
                 options: [
                     { label: "All day", value: "allday" },
@@ -909,6 +1168,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
             }
 
             SettingsSeg {
+                visible: true
                 s: root.s
                 options: [
                     { label: "Once", value: "" },
@@ -1034,5 +1294,135 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                 }
             }
         }
+        }
     }
+
+
+    Rectangle {
+        id: remoteDeleteConfirm
+        anchors.fill: parent
+        z: 1000
+        visible: root.deleteCandidate !== null
+        color: Qt.rgba(0.015, 0.02, 0.03, 0.78)
+        radius: Motion.rSmall * root.s
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: { /* modal backdrop: consume clicks */ }
+        }
+
+        Rectangle {
+            id: remoteDeleteCard
+            anchors.centerIn: parent
+            width: Math.min(300 * root.s, parent.width - 28 * root.s)
+            height: deleteConfirmColumn.implicitHeight + 28 * root.s
+            radius: Motion.rSmall * root.s
+            color: Theme.tileBg
+            border.width: 1
+            border.color: Theme.frameBorder
+
+            Column {
+                id: deleteConfirmColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 14 * root.s
+                spacing: 9 * root.s
+
+                Text {
+                    width: parent.width
+                    text: "Delete from Nextcloud?"
+                    color: Theme.cream
+                    font.family: Theme.font
+                    font.pixelSize: 13 * root.s
+                    font.weight: Font.Bold
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    width: parent.width
+                    text: root.deleteCandidate
+                        ? String(root.deleteCandidate.text || "Selected item")
+                        : "Selected item"
+                    color: Theme.flameGlow
+                    font.family: Theme.font
+                    font.pixelSize: 11 * root.s
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+                Text {
+                    width: parent.width
+                    text: "If this belongs to a recurring series, only this occurrence will be removed. Other dates will remain."
+                    color: Theme.subtle
+                    font.family: Theme.font
+                    font.pixelSize: 9.5 * root.s
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    visible: CalDAV.eventDeleting
+                    width: parent.width
+                    text: CalDAV.eventDeleteMessage
+                    color: Theme.flameGlow
+                    font.family: Theme.font
+                    font.pixelSize: 9 * root.s
+                    wrapMode: Text.WordWrap
+                }
+                Row {
+                    width: parent.width
+                    spacing: 8 * root.s
+
+                    Rectangle {
+                        width: (parent.width - 8 * root.s) / 2
+                        height: 29 * root.s
+                        radius: Motion.rSmall * root.s
+                        color: cancelDeleteArea.containsMouse ? Theme.frameBg : "transparent"
+                        border.width: 1
+                        border.color: Theme.frameBorder
+                        Text {
+                            anchors.centerIn: parent
+                            text: "Cancel"
+                            color: Theme.subtle
+                            font.family: Theme.font
+                            font.pixelSize: 10 * root.s
+                            font.weight: Font.DemiBold
+                        }
+                        MouseArea {
+                            id: cancelDeleteArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: !CalDAV.eventDeleting
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.deleteCandidate = null
+                        }
+                    }
+                    Rectangle {
+                        width: (parent.width - 8 * root.s) / 2
+                        height: 29 * root.s
+                        radius: Motion.rSmall * root.s
+                        color: confirmDeleteArea.containsMouse ? Theme.vermLit : Theme.verm
+                        opacity: CalDAV.eventDeleting ? 0.45 : 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: CalDAV.eventDeleting ? "Deleting…" : "Delete"
+                            color: Theme.cream
+                            font.family: Theme.font
+                            font.pixelSize: 10 * root.s
+                            font.weight: Font.Bold
+                        }
+                        MouseArea {
+                            id: confirmDeleteArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: !CalDAV.eventDeleting
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.confirmRemoteDelete()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }

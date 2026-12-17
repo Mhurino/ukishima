@@ -24,6 +24,7 @@ SettingsSurface {
         { item: ifaceTile, kind: "nav", surface: "interface" },
         { item: themeTile, kind: "nav", surface: "theme" },
         { item: dockTile, kind: "nav", surface: "dock" },
+        { item: calendarTile, kind: "nav", surface: "calendarsettings" },
         { item: profileTile, kind: "nav", surface: "profile" }
     ]
 
@@ -108,6 +109,22 @@ SettingsSurface {
         }
 
                 SettingsRow {
+            id: calendarTile
+            surface: root
+            icon: "calendar-days"
+            name: "Calendar"
+            sub: "Nextcloud sync or offline calendar"
+
+            GlyphIcon {
+                width: 16 * root.s
+                height: 16 * root.s
+                name: "chevron-right"
+                color: root.focusRowItem === calendarTile ? Theme.cream : Theme.iconDim
+                stroke: 1.9
+            }
+        }
+
+        SettingsRow {
             id: profileTile
             surface: root
             icon: "user"

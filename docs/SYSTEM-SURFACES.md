@@ -20,19 +20,9 @@ The Launcher is integrated with the pill and the Dock search tile; it is not a s
 
 ## Calendar
 
-Calendar is a local event calendar stored by Ukishima.
+Calendar has two deliberately separate data modes: **Offline** keeps its own local event store, while **Nextcloud** uses a CalDAV calendar as the authoritative source and keeps a rebuildable local cache for quick display. The month grid stays fixed on the left; the selected-day drawer on the right scrolls independently.
 
-- Browse months and return to Today.
-- Select a day to view its events.
-- Create **all-day** or **timed** events. Timed entries accept a start and optional end time.
-- Create a multi-day span by selecting a start and end date.
-- Set an event to repeat **Once**, **Monthly**, or **Yearly**.
-- Birthday-like titles can be recognized and suggested as yearly repeats; the repeat selector can still be changed manually.
-- Event rows can be deleted from the selected day.
-
-The event model stores events as JSON at `$XDG_STATE_HOME/pill/events.json` (default: `~/.local/state/pill/events.json`). Each item can include a date, optional end date, start/end time, title, and recurrence.
-
-Timed event reminders are checked by the session and can notify at **24 hours, 12 hours, 1 hour, and 30 minutes** before the event. The reminder schedule is local to the running Ukishima session; keep the shell running for reminders to be delivered.
+The setup, supported iCalendar components, cache behavior, event creation/deletion, storage locations, and current limitations are documented in the dedicated [Calendar guide](CALENDAR.md).
 
 ## Inbox / notifications
 

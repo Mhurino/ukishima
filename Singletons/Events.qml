@@ -40,6 +40,15 @@ Singleton {
 
     property var events: []
     property int nextId: 1
+    property bool remoteMode: false
+
+    // Disposable per-shell cache of read-only Nextcloud month snapshots.
+    // It is separate from the offline events.json store.
+    readonly property string remoteCachePath: Quickshell.cachePath("ukishima-nextcloud-events.json")
+    property bool remoteCacheReady: false
+    property bool remoteCacheHit: false
+    property string remoteCacheSyncedAt: ""
+    property var remoteCache: ({ version: 1, accounts: ({}) })
 
     // Timed reminders: 24 hours, 1 hour and 30 minutes before.
     readonly property var reminderMinutes: [1440, 720, 60, 30]
@@ -63,6 +72,8 @@ Singleton {
      * list is written back, so existing birthdays become yearly without a re-entry.
      */
 function reloadEvents() {
+        if (root.remoteMode)
+            return;
     var arr = [];
         try {
             var t = file.text();
@@ -94,6 +105,8 @@ function reloadEvents() {
     }
 
     function persist() {
+        if (root.remoteMode)
+            return;
         file.setText(JSON.stringify(root.events));
     }
 
@@ -214,6 +227,8 @@ function reloadEvents() {
     }
 
     function checkReminders() {
+        if (root.remoteMode)
+            return;
         var now = new Date();
         var todayKey = root.dateKeyFromDate(now);
         var tomorrow = new Date(
@@ -357,6 +372,8 @@ function reloadEvents() {
 
     /** Append an event and persist; reassigns `events` so bindings refresh. */
     function add(dateStr, endDate, time, endTime, text, recur) {
+        if (root.remoteMode)
+            return;
         var next = root.events.slice();
         next.push({
             id: root.nextId,
@@ -374,13 +391,132 @@ function reloadEvents() {
     }
 
     function remove(id) {
+        if (root.remoteMode)
+            return;
         root.events = root.events.filter(function (e) { return e.id !== id; });
         root.persist();
     }
 
+    function ensureRemoteCacheLoaded() {
+        if (root.remoteCacheReady)
+            return;
+
+        var loaded = { version: 1, accounts: ({}) };
+        try {
+            // FileView.blockLoading is true, so text() waits only for this small local file.
+            var raw = remoteCacheFile.text();
+            if (raw && raw.trim().length > 0) {
+                var parsed = JSON.parse(raw);
+                if (parsed && parsed.version === 1 && parsed.accounts
+                        && typeof parsed.accounts === "object")
+                    loaded = parsed;
+            }
+        } catch (e) {
+            // A missing or malformed cache is treated as an empty disposable cache.
+        }
+        root.remoteCache = loaded;
+        root.remoteCacheReady = true;
+    }
+
+    function remoteAccountKey() {
+        var server = String(CalendarConfig.normalizedServerUrl() || "").toLowerCase();
+        var username = String(CalendarConfig.username || "").trim();
+        return server + "|" + username;
+    }
+
+    function remoteMonthKey(year, month) {
+        var y = Number(year);
+        var m = Number(month) + 1;
+        if (!isFinite(y) || !isFinite(m) || m < 1 || m > 12)
+            return "";
+        return String(y) + "-" + (m < 10 ? "0" : "") + String(m);
+    }
+
+    /** Restore one cached month immediately; returns true when a snapshot exists. */
+    function useRemoteCache(year, month) {
+        root.remoteMode = true;
+        root.ensureRemoteCacheLoaded();
+
+        var accountKey = root.remoteAccountKey();
+        var monthKey = root.remoteMonthKey(year, month);
+        var account = root.remoteCache.accounts[accountKey];
+        var items = account && account.months ? account.months[monthKey] : null;
+        root.remoteCacheHit = Array.isArray(items);
+        root.remoteCacheSyncedAt = root.remoteCacheHit && account.syncedAt
+            ? String(account.syncedAt[monthKey] || "") : "";
+        root.events = root.remoteCacheHit ? items.slice(0) : [];
+        return root.remoteCacheHit;
+    }
+
+    /** Replace visible remote events and atomically cache a complete month snapshot. */
+    function setRemoteEvents(items, year, month, persistCache) {
+        root.remoteMode = true;
+        root.events = Array.isArray(items) ? items.slice(0) : [];
+        root.remoteCacheHit = false;
+        if (persistCache === false)
+            return;
+
+        var monthKey = root.remoteMonthKey(year, month);
+        var accountKey = root.remoteAccountKey();
+        if (!monthKey || !accountKey || accountKey === "|")
+            return;
+
+        root.ensureRemoteCacheLoaded();
+        var cache;
+        try {
+            cache = JSON.parse(JSON.stringify(root.remoteCache));
+        } catch (e) {
+            cache = { version: 1, accounts: ({}) };
+        }
+        if (!cache.accounts || typeof cache.accounts !== "object")
+            cache.accounts = ({});
+        var account = cache.accounts[accountKey] || { months: ({}), syncedAt: ({}) };
+        if (!account.months || typeof account.months !== "object")
+            account.months = ({});
+        if (!account.syncedAt || typeof account.syncedAt !== "object")
+            account.syncedAt = ({});
+
+        account.months[monthKey] = root.events.slice(0);
+        var syncedAt = new Date().toISOString();
+        account.syncedAt[monthKey] = syncedAt;
+
+        // Bound cache growth while retaining the most recent 36 month snapshots.
+        var monthKeys = Object.keys(account.months).sort();
+        while (monthKeys.length > 36) {
+            var staleMonth = monthKeys.shift();
+            delete account.months[staleMonth];
+            delete account.syncedAt[staleMonth];
+        }
+
+        cache.version = 1;
+        cache.accounts[accountKey] = account;
+        root.remoteCache = cache;
+        root.remoteCacheHit = true;
+        root.remoteCacheSyncedAt = syncedAt;
+        remoteCacheFile.setText(JSON.stringify(cache));
+    }
+
+    /** Return to the separate offline store when the user selects Offline. */
+    function useLocalEvents() {
+        if (!root.remoteMode)
+            return;
+        root.remoteMode = false;
+        file.reload();
+        Qt.callLater(root.reloadEvents);
+    }
+
 Component.onCompleted: {
-    reloadEvents()
-}
+        reloadEvents();
+        ensureRemoteCacheLoaded();
+    }
+
+    FileView {
+        id: remoteCacheFile
+        path: root.remoteCachePath
+        blockLoading: true
+        watchChanges: false
+        printErrors: false
+    }
 
     Timer {
         id: reminderTimer

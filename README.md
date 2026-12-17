@@ -24,7 +24,7 @@ This repository is a personal fork of [amanhex/Ukishima](https://github.com/aman
 | **Appearance** | Light, Dark, Dynamic and Manual palettes, OLED mode, custom accents, transparency, fonts and animations |
 | **Media** | MPRIS playback controls, album artwork, multiple-player selection and alternative visual styles |
 | **Beats** | Separate interface for local music and configured online stations |
-| **System tools** | Launcher, Calendar, Timer, Clipboard, Scratchpad, Weather, Wi-Fi, Bluetooth, Battery and System Monitor |
+| **System tools** | Launcher, offline and Nextcloud Calendar, Timer, Clipboard, Scratchpad, Weather, Wi-Fi, Bluetooth, Battery and System Monitor |
 | **Recording** | GPU Screen Recorder integration, screen/window/region capture, audio controls and replay |
 | **Wallpaper** | Local wallpaper workflow, dynamic palette synchronization and optional Waywallen integration |
 | **Application installer** | Launcher drop installer for AppImages, packages, archives, fonts and wallpapers |
@@ -108,7 +108,7 @@ See [Media and Beats](docs/MEDIA-BEATS.md).
 Ukishima brings together several everyday tools:
 
 - **Launcher:** application search, usage-based ranking and calculator.
-- **Calendar:** local events, recurring entries and reminders.
+- **Calendar:** independent offline events or a Nextcloud CalDAV calendar, with a local cache, event creation and guarded deletion. See [Calendar](docs/CALENDAR.md).
 - **Timer:** presets and custom countdowns.
 - **Clipboard:** clipboard history with image previews.
 - **Scratchpad:** persistent notes with autosave and pinning.
@@ -262,7 +262,8 @@ The installer prints the corresponding `source` directive with the actual instal
 | [Application Dock](docs/DOCK.md) | Layout, positions, pinned apps, running windows and interactions |
 | [Media and Beats](docs/MEDIA-BEATS.md) | MPRIS, playback, local music and online stations |
 | [Recording and audio](docs/RECORDING-AUDIO.md) | Recorder, replay, capture settings and PipeWire Mixer |
-| [System surfaces](docs/SYSTEM-SURFACES.md) | Launcher, Calendar, Inbox, networking, battery and system tools |
+| [Calendar](docs/CALENDAR.md) | Offline and Nextcloud modes, CalDAV setup, cache, event types, creation and deletion |
+| [System surfaces](docs/SYSTEM-SURFACES.md) | Launcher, Inbox, networking, battery and system tools |
 | [Waywallen integration](docs/WAYWALLEN.md) | Setup, services, wallpaper rendering, NVIDIA compatibility and troubleshooting |
 
 ## Project status
