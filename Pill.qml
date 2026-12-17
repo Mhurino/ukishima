@@ -431,9 +431,9 @@ Item {
     readonly property real hoverW: hoverRow.implicitWidth + 2 * hoverPad
     readonly property real hoverH: 58 * s
     readonly property real mixerH: {
-        var streams = ldMixer.item ? ldMixer.item.activeAudioStreams.length : 0;
-        var extra = streams > 0
-            ? (31 + streams * 29) * s
+        var apps = ldMixer.item ? ldMixer.item.activeAudioApps.length : 0;
+        var extra = apps > 0
+            ? (31 + apps * 29) * s
             : 0;
         return 222 * s + extra;
     }

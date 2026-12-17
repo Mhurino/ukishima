@@ -44,7 +44,7 @@ The bar is arranged into left, centre and right groups.
 
 ### Right group
 
-- **Audio:** shows the current output volume and mute state. Left-click opens **Mixer**; right-click toggles mute; the mouse wheel changes volume in 5-percentage-point steps.
+- **Audio:** shows the current output volume and mute state. Left-click opens **Mixer**; right-click toggles mute; the mouse wheel changes volume in 5-percentage-point steps. Per-application playback controls are grouped by application in the Mixer, keeping the bar itself compact.
 - **Battery:** appears when a battery is present and shows charge percentage and charging/low status. Click it to open **Battery**.
 - **System tray:** displays the available tray items.
 - **Wi-Fi:** left-click opens the Wi-Fi surface; right-click enables or disables Wi-Fi.

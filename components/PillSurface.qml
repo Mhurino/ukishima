@@ -46,7 +46,17 @@ Item {
      * the reveal. Reset on close so the next open still fades in.
      */
     property bool settled: false
-    onOpenChanged: if (!open) settled = false
+    onOpenChanged: {
+        if (!open) {
+            settled = false;
+        } else if (morphCloseness > 0.92) {
+            // Waybar surfaces live in a separate popup while the pill itself
+            // remains at its resting size. Its morphCloseness can already be
+            // 1 when the surface opens, so no change signal will arrive to
+            // latch settled unless we handle the open transition as well.
+            settled = true;
+        }
+    }
     onMorphClosenessChanged: if (open && morphCloseness > 0.92) settled = true
 
     anchors.fill: parent

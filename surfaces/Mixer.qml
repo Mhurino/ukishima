@@ -21,30 +21,55 @@ PillSurface {
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
 
-    readonly property var activeAudioStreams: {
+    /**
+     * Candidate playback nodes. PwObjectTracker binds these nodes below so
+     * their PipeWire properties and audio controls are safe to read/write.
+     * This list is per-node only internally; the UI is grouped per application.
+     */
+    readonly property var audioStreamNodes: {
         void Pipewire.nodes.values;
         var out = [];
         var all = Pipewire.nodes.values;
 
         for (var i = 0; i < all.length; i++) {
             var n = all[i];
+            if (n && n.isStream && n.audio)
+                out.push(n);
+        }
+        return out;
+    }
 
-            if (!n || !n.isStream || !n.audio)
+    /**
+     * One Mixer entry per application, never per PID/process. Prefer the
+     * application name, then an optional application.id/icon fallback. If an
+     * application exposes no stable application metadata, keep that stream
+     * separate rather than guessing from a process ID or media title.
+     */
+    readonly property var activeAudioApps: {
+        var groups = ({});
+        var all = root.audioStreamNodes;
+
+        for (var i = 0; i < all.length; i++) {
+            var n = all[i];
+            if (!n || !n.audio)
                 continue;
 
-            var mediaClass = n.properties
-                ? String(n.properties["media.class"] || "")
-                : "";
-
-            if (mediaClass && mediaClass.indexOf("Audio/Sink") >= 0)
-                continue;
-
-            if (mediaClass && mediaClass.indexOf("Audio/Source") >= 0)
-                continue;
-
-            // Hide these utility streams from the Mixer UI only. Their audio
-            // nodes and PipeWire volume settings are left untouched.
             var props = n.properties || {};
+            // `n.type` is Quickshell's PwNodeType flag value, not the
+            // PipeWire `media.class` string. Do not use it as a fallback here:
+            // its string conversion would reject valid playback nodes.
+            var mediaClass = String(props["media.class"] || "").trim();
+            if (mediaClass) {
+                if (mediaClass !== "Stream/Output/Audio")
+                    continue;
+            } else if (!n.isSink || !n.isStream) {
+                // Quickshell represents playback streams as AudioOutStream
+                // (Audio + Sink + Stream); capture streams are AudioInStream.
+                continue;
+            }
+
+            // Hide utility streams from the Mixer UI only; PipeWire nodes
+            // and their volume settings are left untouched by this filter.
             var streamIdentity = [
                 props["application.name"],
                 props["node.name"],
@@ -57,37 +82,75 @@ PillSurface {
             var isCava = /(^|[^a-z0-9])cava([^a-z0-9]|$)/.test(streamIdentity);
             var isGsrDefaultOut = /(^|[^a-z0-9])gsr([^a-z0-9]|$)/.test(streamIdentity)
                 && /default[\s_-]*(audio|out|output)/.test(streamIdentity);
-
             if (isCava || isGsrDefaultOut)
                 continue;
 
-            out.push(n);
+            var appName = String(props["application.name"] || "").trim();
+            var appId = String(props["application.id"] || "").trim();
+            var appIcon = String(props["application.icon-name"] || "").trim();
+            var key = appName
+                ? "app-name:" + appName.toLowerCase()
+                : appId
+                    ? "app-id:" + appId.toLowerCase()
+                    : appIcon
+                        ? "app-icon:" + appIcon.toLowerCase()
+                        : "node:" + String(n.id);
+            var label = appName || appId || appIcon || n.description || n.name || "Audio";
+
+            if (!groups[key])
+                groups[key] = { key: key, label: label, nodes: [] };
+            groups[key].nodes.push(n);
         }
 
-        out.sort(function(a, b) {
-            return root.streamLabel(a).localeCompare(root.streamLabel(b));
-        });
-
+        var out = Object.keys(groups).map(function(key) { return groups[key]; });
+        out.sort(function(a, b) { return a.label.localeCompare(b.label); });
         return out;
     }
 
-    function streamLabel(node) {
-        if (!node)
-            return "";
-
-        var p = node.properties || {};
-
-        return String(
-            p["application.name"]
-            || p["node.description"]
-            || p["media.name"]
-            || node.description
-            || node.name
-            || "Audio"
-        );
+    function applicationLabel(app) {
+        return app && app.label ? String(app.label) : "Audio";
     }
 
+    function applicationVolume(app) {
+        if (!app || !app.nodes || app.nodes.length === 0)
+            return 0;
+        var total = 0;
+        var count = 0;
+        for (var i = 0; i < app.nodes.length; i++) {
+            var node = app.nodes[i];
+            if (node && node.audio) {
+                total += Math.max(0, Math.min(1, Number(node.audio.volume) || 0));
+                count++;
+            }
+        }
+        return count > 0 ? total / count : 0;
+    }
 
+    function applicationMuted(app) {
+        if (!app || !app.nodes || app.nodes.length === 0)
+            return false;
+        var found = false;
+        for (var i = 0; i < app.nodes.length; i++) {
+            var node = app.nodes[i];
+            if (!node || !node.audio)
+                continue;
+            found = true;
+            if (!node.audio.muted)
+                return false;
+        }
+        return found;
+    }
+
+    function setApplicationVolume(app, value) {
+        if (!app || !app.nodes)
+            return;
+        var volume = Math.max(0, Math.min(1, Number(value) || 0));
+        for (var i = 0; i < app.nodes.length; i++) {
+            var node = app.nodes[i];
+            if (node && node.audio)
+                node.audio.volume = volume;
+        }
+    }
 
     /**
      * Output devices the user can make default: real sinks only, never the
@@ -240,7 +303,7 @@ PillSurface {
         objects: [root.sink, root.source]
             .concat(root.outputSinks)
             .concat(root.inputSources)
-            .concat(root.activeAudioStreams)
+            .concat(root.audioStreamNodes)
             .filter(Boolean)
     }
 
@@ -647,10 +710,10 @@ PillSurface {
         anchors.horizontalCenter: parent.horizontalCenter
         width: 93 * Math.max(4, root.faderCount) * root.s
         spacing: 7 * root.s
-        visible: root.settled && root.activeAudioStreams.length > 0
+        visible: root.settled && root.activeAudioApps.length > 0
 
         Text {
-            visible: root.activeAudioStreams.length > 0
+            visible: root.activeAudioApps.length > 0
             text: "ACTIVE AUDIO"
             horizontalAlignment: Text.AlignHCenter
             width: parent.width
@@ -662,7 +725,7 @@ PillSurface {
         }
 
         Repeater {
-            model: root.activeAudioStreams
+            model: root.activeAudioApps
 
             delegate: Item {
     id: appRow
@@ -671,10 +734,8 @@ PillSurface {
     width: appAudioSection.width
     height: 24 * root.s
 
-    readonly property real level:
-        appRow.modelData && appRow.modelData.audio
-            ? Math.max(0, Math.min(1, appRow.modelData.audio.volume))
-            : 0
+    readonly property real level: root.applicationVolume(appRow.modelData)
+    readonly property bool muted: root.applicationMuted(appRow.modelData)
 
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -683,7 +744,7 @@ PillSurface {
 
         Text {
             width: 84 * root.s
-            text: root.streamLabel(appRow.modelData)
+            text: root.applicationLabel(appRow.modelData)
             color: Theme.cream
             font.family: Theme.font
             font.pixelSize: 10 * root.s
@@ -706,9 +767,7 @@ PillSurface {
                 anchors.bottom: parent.bottom
                 width: parent.width * appRow.level
                 radius: parent.radius
-                color: appRow.modelData.audio && appRow.modelData.audio.muted
-                    ? Theme.vermDim
-                    : Theme.vermLit
+                color: appRow.muted ? Theme.vermDim : Theme.vermLit
 
                 Behavior on width {
                     NumberAnimation {
@@ -722,15 +781,12 @@ PillSurface {
                 cursorShape: Qt.PointingHandCursor
 
                 onPressed: (mouse) => {
-                    if (appRow.modelData.audio)
-                        appRow.modelData.audio.volume =
-                            Math.max(0, Math.min(1, mouse.x / width));
+                    root.setApplicationVolume(appRow.modelData, mouse.x / width);
                 }
 
                 onPositionChanged: (mouse) => {
-                    if (pressed && appRow.modelData.audio)
-                        appRow.modelData.audio.volume =
-                            Math.max(0, Math.min(1, mouse.x / width));
+                    if (pressed)
+                        root.setApplicationVolume(appRow.modelData, mouse.x / width);
                 }
             }
         }
@@ -738,9 +794,7 @@ PillSurface {
         Text {
             width: 35 * root.s
             text: Math.round(appRow.level * 100) + "%"
-            color: appRow.modelData.audio && appRow.modelData.audio.muted
-                ? Theme.dim
-                : Theme.cream
+            color: appRow.muted ? Theme.dim : Theme.cream
             font.family: Theme.font
             font.pixelSize: 10 * root.s
             font.weight: Font.DemiBold

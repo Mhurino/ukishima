@@ -86,8 +86,9 @@ The Mixer surface combines quick system controls with audio faders.
 - Default input device: choose from available real capture sources.
 - Master output volume: adjust the default sink.
 - Microphone level and mute: adjust the default source.
-- Active application streams: each listed playback stream has its own volume slider.
+- Active applications: playback streams are grouped by PipeWire application metadata, so each application has one volume slider. Moving it applies the same volume to all playback streams belonging to that application.
 - Utility streams such as CAVA and GPU Screen Recorder's default output helper are filtered from the visible application list; their PipeWire nodes are not altered by that UI filter.
+- When an application does not expose a usable application name, the Mixer uses available application metadata as a fallback; it never groups by process ID.
 
 The device pickers change the preferred default output/input device. Per-application sliders affect the corresponding stream's PipeWire volume, not the global master volume.
 
