@@ -40,13 +40,13 @@ PillSurface {
     }
 
     /**
-     * One Mixer entry per application, never per PID/process. Prefer the
-     * application name, then an optional application.id/icon fallback. If an
-     * application exposes no stable application metadata, keep that stream
-     * separate rather than guessing from a process ID or media title.
+     * One Mixer entry per application. Streams are joined when they share
+     * a stable application ID, a meaningful application name, or a
+     * non-generic process binary. This also joins helper/child processes
+     * whose PipeWire application.name differs from the main application.
      */
     readonly property var activeAudioApps: {
-        var groups = ({});
+        var entries = [];
         var all = root.audioStreamNodes;
 
         for (var i = 0; i < all.length; i++) {
@@ -55,21 +55,15 @@ PillSurface {
                 continue;
 
             var props = n.properties || {};
-            // `n.type` is Quickshell's PwNodeType flag value, not the
-            // PipeWire `media.class` string. Do not use it as a fallback here:
-            // its string conversion would reject valid playback nodes.
             var mediaClass = String(props["media.class"] || "").trim();
             if (mediaClass) {
                 if (mediaClass !== "Stream/Output/Audio")
                     continue;
             } else if (!n.isSink || !n.isStream) {
-                // Quickshell represents playback streams as AudioOutStream
-                // (Audio + Sink + Stream); capture streams are AudioInStream.
                 continue;
             }
 
-            // Hide utility streams from the Mixer UI only; PipeWire nodes
-            // and their volume settings are left untouched by this filter.
+            // Hide utility streams from the Mixer UI only.
             var streamIdentity = [
                 props["application.name"],
                 props["node.name"],
@@ -88,21 +82,108 @@ PillSurface {
             var appName = String(props["application.name"] || "").trim();
             var appId = String(props["application.id"] || "").trim();
             var appIcon = String(props["application.icon-name"] || "").trim();
-            var key = appName
-                ? "app-name:" + appName.toLowerCase()
-                : appId
-                    ? "app-id:" + appId.toLowerCase()
-                    : appIcon
-                        ? "app-icon:" + appIcon.toLowerCase()
-                        : "node:" + String(n.id);
-            var label = appName || appId || appIcon || n.description || n.name || "Audio";
+            var binary = String(props["application.process.binary"] || "").trim();
 
-            if (!groups[key])
-                groups[key] = { key: key, label: label, nodes: [] };
-            groups[key].nodes.push(n);
+            // Audio-engine labels (e.g. WEBRTC VoiceEngine) are not app names.
+            var genericAppName = !appName
+                || /webrtc|voice\s*engine|audio\s*engine|^pipewire$|^pulseaudio$|^alsa$/i.test(appName);
+            // Do not merge unrelated apps merely because they share a runtime.
+            var genericBinary = !binary
+                || /^(electron|node|nodejs|python[0-9.]*|java|javaw|gjs|webview|chromium-sandbox|plugin-container)$/i.test(binary);
+
+            var aliases = [];
+            if (appId)
+                aliases.push("id:" + appId.toLowerCase());
+            if (!genericAppName)
+                aliases.push("name:" + appName.toLowerCase());
+            if (!genericBinary)
+                aliases.push("binary:" + binary.toLowerCase());
+
+            var label;
+            var labelRank;
+            if (!genericAppName) {
+                label = appName;
+                labelRank = 4;
+            } else if (!genericBinary) {
+                label = binary;
+                labelRank = 3;
+            } else if (appId) {
+                label = appId;
+                labelRank = 2;
+            } else if (appIcon) {
+                label = appIcon;
+                labelRank = 1;
+            } else {
+                label = n.description || n.name || "Audio";
+                labelRank = 0;
+            }
+
+            entries.push({
+                node: n,
+                aliases: aliases,
+                label: label,
+                labelRank: labelRank,
+                fallbackKey: "node:" + String(n.id)
+            });
         }
 
-        var out = Object.keys(groups).map(function(key) { return groups[key]; });
+        // Join streams transitively when any strong application identity matches.
+        // PID, media title, and node description are deliberately not identities.
+        var parents = [];
+        for (var p = 0; p < entries.length; p++)
+            parents[p] = p;
+
+        function findRoot(index) {
+            while (parents[index] !== index) {
+                parents[index] = parents[parents[index]];
+                index = parents[index];
+            }
+            return index;
+        }
+
+        function joinRoots(a, b) {
+            var rootA = findRoot(a);
+            var rootB = findRoot(b);
+            if (rootA !== rootB)
+                parents[rootB] = rootA;
+        }
+
+        var aliasOwners = ({});
+        for (var e = 0; e < entries.length; e++) {
+            var aliases = entries[e].aliases;
+            for (var a = 0; a < aliases.length; a++) {
+                var alias = aliases[a];
+                if (aliasOwners[alias] !== undefined)
+                    joinRoots(e, aliasOwners[alias]);
+                else
+                    aliasOwners[alias] = e;
+            }
+        }
+
+        var groups = ({});
+        for (var j = 0; j < entries.length; j++) {
+            var entry = entries[j];
+            var groupRoot = findRoot(j);
+            var groupKey = String(groupRoot);
+            if (!groups[groupKey]) {
+                groups[groupKey] = {
+                    key: entry.aliases.length ? entry.aliases[0] : entry.fallbackKey,
+                    label: entry.label,
+                    labelRank: entry.labelRank,
+                    nodes: []
+                };
+            } else if (entry.labelRank > groups[groupKey].labelRank) {
+                groups[groupKey].label = entry.label;
+                groups[groupKey].labelRank = entry.labelRank;
+            }
+            groups[groupKey].nodes.push(entry.node);
+        }
+
+        var out = Object.keys(groups).map(function(key) {
+            var group = groups[key];
+            delete group.labelRank;
+            return group;
+        });
         out.sort(function(a, b) { return a.label.localeCompare(b.label); });
         return out;
     }
