@@ -16,7 +16,7 @@ It remains independent of the Nextcloud account. Local entries support all-day a
 
 ### Nextcloud
 
-Nextcloud mode uses CalDAV. Nextcloud is the authoritative copy; Ukishima keeps a rebuildable local cache so the current month can appear immediately while the server is checked. A connection error does not replace a valid cached snapshot with an empty list. The cache is separate from the Offline event store and is not an independent calendar to edit.
+Nextcloud mode uses CalDAV. Nextcloud is the authoritative copy; Ukishima keeps a rebuildable local cache so the current month can appear immediately while the server is checked. A connection error does not replace a valid cached snapshot with an empty list. The cache is separate from the Offline event store and is not an independent calendar to edit. Ukishima requests Nextcloud subscription items using its X-NC-CalDAV-Webcal-Caching extension. Calendars without DAV:write-content permission, including read-only subscriptions, are protected from deletion. If the server does not expose permissions, Ukishima defaults to read-only.
 
 To connect:
 
@@ -25,7 +25,7 @@ To connect:
 3. Start the browser-based Nextcloud Login Flow and approve the device in the browser, including any account-side second-factor step.
 4. Return to Ukishima. The account metadata is kept in the user's state directory; the app password is stored in the desktop Secret Service through `secret-tool`, not in the settings JSON.
 
-Ukishima discovers the account's CalDAV collections. Creating a new appointment targets the collection whose display name is **Personale**; it will not silently choose another collection when that one is unavailable. The account must have permission to write to that collection.
+Ukishima discovers the account's CalDAV collections, including cached subscription calendars exposed by Nextcloud. Creating a new appointment targets the collection whose display name is **Personale**; it will not silently choose another collection when that one is unavailable. The account must have permission to write to that collection.
 
 The Calendar surface refreshes when opened and periodically while it remains open. Use the refresh control to request an immediate update. When offline, the last complete cached snapshot remains available for viewing; creating or deleting remote items requires a working connection.
 
@@ -51,7 +51,7 @@ UTC date-times are displayed in the local desktop time zone. Full interpretation
 - Use the arrows to change month and select a day to inspect its items.
 - The month grid stays fixed on the left. The details/editor drawer on the right has its own vertical scrolling area and can be scrolled with the mouse wheel or touchpad.
 - In Offline mode, the existing local editor creates and removes local entries.
-- In Nextcloud mode, the editor can create all-day or timed `VEVENT` appointments, with an optional end time/date and the available monthly/yearly repeat choices. New appointments are written directly to **Personale** and the form is cleared only after the server confirms the save.
+- In Nextcloud mode, the editor can create all-day or timed `VEVENT` appointments, with an optional end time/date and the available monthly/yearly repeat choices. New appointments are written directly to **Personale** and the form is cleared only after the server confirms the save. Remote items can be deleted only when their source calendar grants write-content permission; subscribed/read-only calendars remain view-only.
 - Remote items can be deleted after confirmation. The request uses the item's ETag as a condition, so a change made on another device is not silently overwritten. For a recurring event occurrence, Ukishima excludes the selected occurrence rather than deleting the whole series.
 
 Editing the title, time, or other properties of an existing remote item is not currently available. `VFREEBUSY` entries are informational and are not editable as appointments. A server-rejected write/delete is reported in the Calendar surface. If the network drops while a request is in flight, refresh before retrying: the server may have completed the operation even if the client did not receive its confirmation.

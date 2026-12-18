@@ -19,7 +19,6 @@ SettingsSurface {
     rows: []
 
     readonly property bool nextcloudMode: CalendarConfig.mode === "nextcloud"
-    readonly property string serverAddress: CalendarConfig.serverUrl
 
     Component.onCompleted: {
         if (nextcloudMode && CalendarConfig.serverUrl.length > 0)
@@ -278,7 +277,8 @@ SettingsSurface {
                         }
                         Text {
                             width: parent.width - 18 * root.s
-                            text: modelData.name
+                            text: modelData.name + (modelData.writable ? " · writable"
+                                : (modelData.permissionsKnown ? " · read-only" : " · permissions unknown"))
                             color: Theme.subtle
                             font.family: Theme.font
                             font.pixelSize: 9.5 * root.s
@@ -314,7 +314,7 @@ SettingsSurface {
 
             Text {
                 width: parent.width
-                text: "Opening Calendar downloads the displayed month from all discovered Nextcloud calendars in read-only mode. Creating, editing and deleting server events are not enabled yet."
+                text: "Opening Calendar downloads the displayed month from all discovered Nextcloud calendars, including subscriptions. New appointments are saved to Personale. Calendars without write permission are read-only; editing existing remote event details is not available yet."
                 color: Theme.faint
                 font.family: Theme.font
                 font.pixelSize: 8.8 * root.s

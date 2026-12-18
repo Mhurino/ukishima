@@ -51,6 +51,7 @@ def main():
             "Authorization": "Basic " + token,
             "User-Agent": USER_AGENT,
             "Accept": ACCEPT,
+            "X-NC-CalDAV-Webcal-Caching": "On",
             "Content-Type": "application/xml; charset=utf-8",
             "Depth": depth,
         }

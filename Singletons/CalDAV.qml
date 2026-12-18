@@ -24,8 +24,8 @@ Singleton {
     property string username: ""
     property var calendars: []
 
-    // Read-only event import status. The event editor remains disabled in
-    // Nextcloud mode until conditional PUT/DELETE support is implemented.
+    // Remote event loading and conditional server-side mutations. Each item
+    // carries the write permission of its originating calendar collection.
     property bool eventLoading: false
     property string eventMessage: "Events have not been loaded yet."
     property int eventCount: 0
@@ -429,7 +429,7 @@ Singleton {
             .replace(/\\\\/g, "\\");
     }
 
-    function eventFromIcsProperties(props, href, etag, calendarName) {
+    function eventFromIcsProperties(props, href, etag, calendarName, calendarWritable) {
         if (!props.DTSTART || (props.STATUS && String(props.STATUS.value).toUpperCase() === "CANCELLED"))
             return null;
         var start = root.parseIcsDate(props.DTSTART.value);
@@ -472,13 +472,13 @@ Singleton {
             text: summary,
             recur: "",
             remote: true
-        }, props, "VEVENT");
+        }, props, "VEVENT", calendarWritable);
     }
 
     // The REPORT asks the server to expand RRULE instances within the viewed
     // month. That keeps weekly/monthly/yearly recurrence rules on the server,
     // rather than approximating RFC 5545 recurrence expansion in this UI.
-    function parseIcsEvents(icsText, href, etag, calendarName) {
+    function parseIcsEvents(icsText, href, etag, calendarName, calendarWritable) {
         var unfolded = String(icsText || "")
             .replace(/\r\n/g, "\n")
             .replace(/\r/g, "\n")
@@ -496,7 +496,7 @@ Singleton {
             }
             if (line === "END:VEVENT") {
                 if (inEvent) {
-                    var event = root.eventFromIcsProperties(props, href, etag, calendarName);
+                    var event = root.eventFromIcsProperties(props, href, etag, calendarName, calendarWritable);
                     if (event)
                         output.push(event);
                 }
@@ -557,8 +557,9 @@ Singleton {
         props[property.name] = property;
     }
 
-    function decorateIcsItem(item, props, componentType) {
+    function decorateIcsItem(item, props, componentType, calendarWritable) {
         item.componentType = componentType;
+        item.calendarWritable = calendarWritable === true;
         var startProperty = props.DTSTART || null;
         var recurrenceProperty = props["RECURRENCE-ID"] || null;
         item.startRaw = startProperty ? String(startProperty.value || "") : String(item.startRaw || "");
@@ -607,7 +608,7 @@ Singleton {
         };
     }
 
-    function parseIcsTodos(icsText, href, etag, calendarName) {
+    function parseIcsTodos(icsText, href, etag, calendarName, calendarWritable) {
         var unfolded = String(icsText || "")
             .replace(/\r\n/g, "\n")
             .replace(/\r/g, "\n")
@@ -668,7 +669,7 @@ Singleton {
                                     ? String(props["PERCENT-COMPLETE"].value) : "",
                                 taskDue: due ? due.raw : "",
                                 taskRrule: props.RRULE ? String(props.RRULE.value) : ""
-                            }, props, "VTODO"));
+                            }, props, "VTODO", calendarWritable));
                         }
                     }
                 }
@@ -685,7 +686,7 @@ Singleton {
         return output;
     }
 
-    function parseIcsJournals(icsText, href, etag, calendarName) {
+    function parseIcsJournals(icsText, href, etag, calendarName, calendarWritable) {
         var unfolded = String(icsText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "");
         var lines = unfolded.split("\n");
         var output = [];
@@ -706,7 +707,7 @@ Singleton {
                             date: start.date, endDate: "", time: "", endTime: "",
                             text: summary.trim() || "Journal note", recur: "", remote: true,
                             isJournal: true
-                        }, props, "VJOURNAL"));
+                        }, props, "VJOURNAL", calendarWritable));
                     }
                 }
                 active = false; props = {}; continue;
@@ -718,7 +719,7 @@ Singleton {
         return output;
     }
 
-    function parseIcsFreeBusy(icsText, href, etag, calendarName) {
+    function parseIcsFreeBusy(icsText, href, etag, calendarName, calendarWritable) {
         var unfolded = String(icsText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n[ \t]/g, "");
         var lines = unfolded.split("\n");
         var output = [];
@@ -753,7 +754,7 @@ Singleton {
                                 time: start.time, endTime: end.time,
                                 text: summary.trim() || "Busy time", recur: "", remote: true,
                                 isFreeBusy: true, freeBusyType: fbType
-                            }, props, "VFREEBUSY"));
+                            }, props, "VFREEBUSY", calendarWritable));
                             periodIndex += 1;
                         }
                     }
@@ -856,7 +857,7 @@ Singleton {
                     if (!eventHref || !ics)
                         continue;
                     dataObjects += 1;
-                    var parsed = root.parseIcsEvents(ics, eventHref, String(response.etag || ""), calendar.name);
+                    var parsed = root.parseIcsEvents(ics, eventHref, String(response.etag || ""), calendar.name, calendar.writable);
                     for (var j = 0; j < parsed.length; j++)
                         root._eventResults.push(parsed[j]);
                 }
@@ -902,7 +903,7 @@ Singleton {
                     if (!todoHref || !ics)
                         continue;
                     dataObjects += 1;
-                    var parsed = root.parseIcsTodos(ics, todoHref, String(response.etag || ""), calendar.name);
+                    var parsed = root.parseIcsTodos(ics, todoHref, String(response.etag || ""), calendar.name, calendar.writable);
                     for (var j = 0; j < parsed.length; j++) {
                         if (root.eventIntersectsActiveMonth(parsed[j]))
                             root._eventResults.push(parsed[j]);
@@ -939,7 +940,7 @@ Singleton {
                     var itemHref = root.resolveDavHref(String(response.href || ""));
                     var ics = String(response.calendarData || "");
                     if (!itemHref || !ics) continue;
-                    var parsed = root.parseIcsJournals(ics, itemHref, String(response.etag || ""), calendar.name);
+                    var parsed = root.parseIcsJournals(ics, itemHref, String(response.etag || ""), calendar.name, calendar.writable);
                     for (var j = 0; j < parsed.length; j++)
                         root._eventResults.push(parsed[j]);
                 }
@@ -972,7 +973,7 @@ Singleton {
                     var itemHref = root.resolveDavHref(String(response.href || ""));
                     var ics = String(response.calendarData || "");
                     if (!itemHref || !ics) continue;
-                    var parsed = root.parseIcsFreeBusy(ics, itemHref, String(response.etag || ""), calendar.name);
+                    var parsed = root.parseIcsFreeBusy(ics, itemHref, String(response.etag || ""), calendar.name, calendar.writable);
                     for (var j = 0; j < parsed.length; j++)
                         root._eventResults.push(parsed[j]);
                 }
@@ -1129,6 +1130,10 @@ Singleton {
             return false;
         }
         var item = eventData || {};
+        if (item.calendarWritable !== true) {
+            root.failDelete("Questa raccolta è di sola lettura oppure non espone i permessi di scrittura.");
+            return false;
+        }
         var componentType = String(item.componentType || "VEVENT").toUpperCase();
         if (["VEVENT", "VTODO", "VJOURNAL"].indexOf(componentType) < 0) {
             root.failDelete("Questo tipo di elemento non può essere cancellato da questa schermata.");
@@ -1237,6 +1242,7 @@ Singleton {
         // Some reverse proxies/CDN rules reject Qt's default XMLHttpRequest headers.
         xhr.setRequestHeader("User-Agent", "Ukishima-Calendar-Diagnostic/1.1");
         xhr.setRequestHeader("Accept", "application/xml, text/xml, */*");
+        xhr.setRequestHeader("X-NC-CalDAV-Webcal-Caching", "On");
         xhr.send(body);
     }
 
@@ -1386,9 +1392,25 @@ Singleton {
         });
     }
 
+    function calendarWriteAccess(response) {
+        var privilegeSet = root.findXmlNode(response, "current-user-privilege-set");
+        if (!privilegeSet)
+            return { known: false, writable: false };
+
+        var writableNames = ["all", "write", "write-content"];
+        for (var i = 0; i < writableNames.length; i++) {
+            var matches = [];
+            root.collectXmlNodes(privilegeSet, writableNames[i], matches);
+            if (matches.length > 0)
+                return { known: true, writable: true };
+        }
+
+        return { known: true, writable: false };
+    }
+
     function listCalendars(homeUrl) {
         var body = '<?xml version="1.0" encoding="UTF-8"?>'
-            + '<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>';
+            + '<d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/><d:current-user-privilege-set/></d:prop></d:propfind>';
         root.sendDav(homeUrl, body, 1, function(xhr) {
             if (xhr.status !== 207) {
                 root.setFailure("CalDAV authentication succeeded, but listing calendars failed (HTTP " + xhr.status + ").");
@@ -1414,7 +1436,9 @@ Singleton {
                 var name = root.xmlNodeText(root.findXmlNode(response, "displayname"));
                 if (!name)
                     name = href.split("/").filter(function(part) { return part.length > 0; }).pop() || "Calendar";
-                found.push({ name: name, href: url });
+                var access = root.calendarWriteAccess(response);
+                found.push({ name: name, href: url,
+                    writable: access.writable, permissionsKnown: access.known });
             }
             root.calendars = found;
             var personalHref = "";

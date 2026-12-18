@@ -41,6 +41,10 @@ PillSurface {
     function requestRemoteDeleteConfirmation(itemData) {
         if (!root.remoteMode || !itemData)
             return;
+        if (itemData.calendarWritable !== true) {
+            root.remoteStatus = "Questo calendario è di sola lettura oppure non espone i permessi di scrittura.";
+            return;
+        }
         if (!itemData.href || !itemData.etag || !itemData.uid) {
             root.remoteStatus = "Questo elemento non ha un ETag/UID valido. Aggiorna il calendario prima di cancellarlo.";
             return;
@@ -584,9 +588,7 @@ PillSurface {
                     readonly property int dayNum: index - root.offset + 1
                     readonly property bool inMonth: dayNum >= 1 && dayNum <= root.monthLen
                     readonly property bool current: inMonth && root.isToday(dayNum)
-Component.onCompleted: {
-}                    
-readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
+                    readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                     readonly property bool hasEvent: inMonth && Events.hasEvents(cell.dayKey)
                     readonly property bool sel: inMonth && root.inRange(cell.dayKey)
                     readonly property bool selEdge: cell.sel
@@ -689,7 +691,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
             anchors.topMargin: 6 * root.s
             visible: root.remoteMode
             text: root.remoteStatus.length > 0 ? root.remoteStatus
-                : (CalDAV.eventLoading ? "Loading Nextcloud events…" : "Nextcloud read-only calendar")
+                : (CalDAV.eventLoading ? "Loading Nextcloud events…" : "Nextcloud calendar · read-only subscriptions are protected")
             color: root.remoteStatus.indexOf("Loaded ") === 0 ? Theme.flameGlow : Theme.faint
             font.family: Theme.font
             font.pixelSize: 8.2 * root.s
@@ -866,7 +868,7 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
             Text {
                 visible: root.remoteMode
                 width: parent.width
-                text: CalDAV.eventSaving ? CalDAV.eventSaveMessage : "New appointments are saved to Nextcloud · Personale. Remove remote items with the close control; editing their details is not available yet."
+                text: CalDAV.eventSaving ? CalDAV.eventSaveMessage : "New appointments are saved to Nextcloud · Personale. Events in read-only calendars cannot be deleted. Editing existing remote event details is not available yet."
                 color: Theme.faint
                 font.family: Theme.font
                 font.pixelSize: 8.8 * root.s
@@ -971,7 +973,8 @@ readonly property string dayKey: inMonth ? root.dateKey(dayNum) : ""
                                     id: evDel
                                     visible: !root.remoteMode || (root.remoteMode
                                         && evRow.modelData.href && evRow.modelData.etag && evRow.modelData.uid
-                                        && String(evRow.modelData.componentType || "VEVENT").toUpperCase() !== "VFREEBUSY")
+                                        && String(evRow.modelData.componentType || "VEVENT").toUpperCase() !== "VFREEBUSY"
+                                        && evRow.modelData.calendarWritable === true)
                                     anchors.right: parent.right
                                     anchors.rightMargin: 7 * root.s
                                     anchors.top: parent.top
