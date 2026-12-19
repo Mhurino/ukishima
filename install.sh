@@ -1,16 +1,53 @@
 #!/usr/bin/env bash
 set -eu
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 USER_HOME="${HOME:-$(getent passwd "$(id -un)" | cut -d: -f6)}"
 INSTALL_ROOT="${UKISHIMA_INSTALL_ROOT:-$USER_HOME/.local/share/quickshell/ukishima}"
+INSTALL_ROOT="$(realpath -m -- "$INSTALL_ROOT")"
 
-mkdir -p "$INSTALL_ROOT"
-
-if command -v rsync >/dev/null 2>&1; then
-  rsync -a --delete "$SCRIPT_DIR/" "$INSTALL_ROOT/"
+if [ "$SCRIPT_DIR" = "$INSTALL_ROOT" ]; then
+  printf 'Repository già nella directory di installazione; copia saltata.\n'
 else
-  cp -a "$SCRIPT_DIR/." "$INSTALL_ROOT/"
+  case "$INSTALL_ROOT/" in
+    "$SCRIPT_DIR/"*)
+      printf 'Errore: destinazione interna al repository sorgente.\n' >&2
+      exit 1
+      ;;
+  esac
+
+  case "$SCRIPT_DIR/" in
+    "$INSTALL_ROOT/"*)
+      printf 'Errore: repository sorgente interno alla destinazione.\n' >&2
+      exit 1
+      ;;
+  esac
+
+  INSTALL_ROOT_EXISTS=0
+  if [ -d "$INSTALL_ROOT" ]; then
+    INSTALL_ROOT_EXISTS=1
+  fi
+
+  mkdir -p "$INSTALL_ROOT"
+
+  if [ "$INSTALL_ROOT_EXISTS" -eq 1 ]; then
+    BACKUP_ROOT="${XDG_STATE_HOME:-$USER_HOME/.local/state}/ukishima/backups"
+    mkdir -p "$BACKUP_ROOT"
+
+    BACKUP_DIR="$(mktemp -d "$BACKUP_ROOT/install-$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+
+    cp -a "$INSTALL_ROOT/." "$BACKUP_DIR/"
+
+    printf 'Backup installazione precedente: %s\n' "$BACKUP_DIR"
+  fi
+
+  if command -v rsync >/dev/null 2>&1; then
+    rsync -a "$SCRIPT_DIR/" "$INSTALL_ROOT/"
+  else
+    cp -a "$SCRIPT_DIR/." "$INSTALL_ROOT/"
+  fi
+
+  printf 'File copiati in: %s\n' "$INSTALL_ROOT"
 fi
 
 warn() { printf '  \033[1;33m%s\033[0m\n' "$*"; }

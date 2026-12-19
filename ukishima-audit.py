@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 import difflib
+import os
 import subprocess
 import sys
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -24,18 +24,48 @@ def git_root():
     except Exception:
         sys.exit("Errore: esegui lo script dentro il repository Git di Ukishima.")
 
+def report_path():
+    state_home = Path(
+        os.environ.get("XDG_STATE_HOME")
+        or (Path.home() / ".local" / "state")
+    )
+    if not state_home.is_absolute():
+        sys.exit("Errore: XDG_STATE_HOME deve essere un percorso assoluto.")
+
+    report_dir = state_home / "ukishima" / "audit"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    return report_dir / "ukishima-audit-report.txt"
+
+
+def redact_paths(text, root):
+    safe = str(text).replace(str(root), "<repo>")
+    home = str(Path.home())
+    if home != "/":
+        safe = safe.replace(home, "~")
+    return safe
+
+
 def main():
     root = git_root()
-    report = root / "ukishima-audit-report.txt"
+    report = report_path()
     output = []
 
     def emit(s=""):
-        print(s)
-        output.append(s)
+        safe = redact_paths(s, root)
+        print(safe)
+        output.append(safe)
 
     emit(f"Repository: {root}")
     emit("Audit in sola lettura: nessun file del progetto viene modificato.")
-    emit(f"Branch: {subprocess.getoutput('git -C ' + repr(str(root)) + ' branch --show-current')}")
+    try:
+        branch = subprocess.check_output(
+            ["git", "-C", str(root), "branch", "--show-current"],
+            text=True,
+            stderr=subprocess.DEVNULL
+        ).strip() or "(detached HEAD)"
+    except Exception:
+        branch = "non disponibile"
+    emit(f"Branch: {branch}")
     emit()
 
     for rel in FILES:

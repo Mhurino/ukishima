@@ -55,12 +55,12 @@ The quick chooser and countdown appear on the targeted monitor's pill. The Recor
 The Recorder surface includes a **Replay 30s** action that calls:
 
 ```bash
-gsr-cli -ipc /run/user/1000/gsr.sock save-replay 30
+gsr-cli -ipc "$XDG_RUNTIME_DIR/gsr.sock" save-replay 30
 ```
 
 This is a save-replay request to an already running GPU Screen Recorder IPC endpoint; it is separate from starting/stopping a normal recording through the Recorder surface. The GPU Screen Recorder replay buffer and its IPC socket must therefore already be available.
 
-**Current implementation detail:** the socket path is hard-coded as `/run/user/1000/gsr.sock`. Systems whose user ID or GSR IPC socket differs need that path adjusted in `surfaces/Recorder.qml`. The replay action refreshes the recent list after a successful response.
+The Recorder surface derives the default socket path from `XDG_RUNTIME_DIR` (`$XDG_RUNTIME_DIR/gsr.sock`). The external GPU Screen Recorder instance that maintains the replay buffer must use the same path with `-ipc`. If `XDG_RUNTIME_DIR` is unset, the replay action reports the configuration problem and does not invoke `gsr-cli`. If the external instance uses a non-default socket name or location, update the corresponding path in `surfaces/Recorder.qml`. The replay action refreshes the recent list after a successful response.
 
 ## Requirements
 

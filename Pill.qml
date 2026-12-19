@@ -43,24 +43,13 @@ Item {
         return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
     }
 
-    // Memory Saver: conserva temporaneamente le superfici chiuse,
-    // poi scarica i Loader inattivi per liberare risorse.
+    // Memory Saver: conserva temporaneamente le superfici statiche chiuse,
+    // poi scarica soltanto i Loader presenti nell'allowlist sicura.
     property string prevSurface: ""
     readonly property real unloadS:
         (Flags.memorySaver ? Math.max(10, Flags.unloadSec) : 1e12)
 
     readonly property var unloadIdleMs: ({
-        // Superfici più pesanti: scaricamento prioritario.
-        wallpaper: unloadS * 1000,
-        mixer: unloadS * 1000,
-
-        // Superfici usate spesso: finestra più lunga per riaprirle.
-        clipboard: unloadS * 2 * 1000,
-        media: unloadS * 2 * 1000,
-        recorder: unloadS * 2 * 1000,
-        calendar: unloadS * 2 * 1000,
-
-        // Impostazioni e altre superfici.
         default: unloadS * 1000
     })
 
@@ -598,10 +587,15 @@ Item {
     }
 
     function scheduleUnload(name) {
-        if (!Flags.memorySaver || !name || name === pill.surface
-                || !pill.loaders[name]) {
+        if (!name || !pill.unloadSafeSurfaces[name]) {
+            if (name)
+                delete pill.closedAt[name];
             return;
         }
+
+        if (!Flags.memorySaver || name === pill.surface
+                || !pill.loaders[name])
+            return;
 
         const ld = pill.loaders[name]();
         if (!ld || !ld.active)
@@ -3547,9 +3541,9 @@ onClicked: {
      * complex views stay cached. Each loader fills the pill so
      * the PillSurface inside anchors exactly as it did as a direct child.
      *
-     * The hot trio preloads shortly after startup: the mixer needs its Pipewire
-     * trackers bound before it looks right, so a cold first open visibly popped
-     * faders in. Startup itself stays light.
+     * Only the mixer preloads shortly after startup: its PipeWire trackers
+     * need to be bound before it looks right, or the faders visibly pop.
+     * Media and Link load lazily on first use, reducing startup memory.
      */
     Timer {
         interval: 2500
@@ -3558,8 +3552,6 @@ onClicked: {
         running: pill.preloadSurfaces
         onTriggered: {
             ldMixer.active = true;
-            ldMedia.active = true;
-            ldLink.active = true;
         }
     }
 

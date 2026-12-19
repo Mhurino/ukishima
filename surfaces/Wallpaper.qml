@@ -757,7 +757,7 @@ PillSurface {
                 return;
             prevFetch.url = root.focusedPreviewUrl;
             prevFetch.command = ["bash", "-c",
-                "f=\"/tmp/ukishima-wp-preview-$(printf %s \"$1\" | md5sum | cut -d' ' -f1).webm\"; [ -s \"$f\" ] || curl -fsL --max-time 25 -A 'Mozilla/5.0' -o \"$f\" \"$1\" || { rm -f \"$f\"; exit 1; }; printf %s \"$f\"",
+                "umask 077; cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/ukishima/wp-previews\"; mkdir -p \"$cache\" || exit 1; f=\"$cache/ukishima-wp-preview-$(printf %s \"$1\" | md5sum | cut -d' ' -f1).webm\"; [ -s \"$f\" ] || curl -fsL --max-time 25 -A 'Mozilla/5.0' -o \"$f\" \"$1\" || { rm -f \"$f\"; exit 1; }; printf %s \"$f\"",
                 "_", root.focusedPreviewUrl];
             prevFetch.running = true;
         }

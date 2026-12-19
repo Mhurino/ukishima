@@ -4,6 +4,7 @@ set -euo pipefail
 APP_ID="org.waywallen.waywallen"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 LAYER_BIN="$HOME/.local/bin/waywallen-layer-shell"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DAEMON_UNIT="ukishima-waywallen.service"
 LAYER_UNIT="ukishima-waywallen-layer-shell.service"
@@ -180,7 +181,7 @@ install_layer_shell() {
 
     printf '%s  %s\n' "${digest#sha256:}" "$archive" | sha256sum -c -
 
-    mkdir -p "$TMP_WORKDIR/unpacked" "$HOME/.local/bin" "$HOME/.local/share"
+    mkdir -p "$TMP_WORKDIR/unpacked" "$HOME/.local/bin" "$DATA_HOME"
     tar -xzf "$archive" -C "$TMP_WORKDIR/unpacked"
 
     bin="$(find "$TMP_WORKDIR/unpacked" -type f -name waywallen-layer-shell -print -quit)"
@@ -218,7 +219,7 @@ install_layer_shell() {
 
     share_dir="$(dirname "$bin")/share"
     if [ -d "$share_dir" ]; then
-        cp -a "$share_dir/." "$HOME/.local/share/"
+        cp -a "$share_dir/." "$DATA_HOME/"
     fi
 
     echo "Waywallen layer-shell aggiornato a $latest_version"

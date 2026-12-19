@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Shapes
+import Quickshell
 import Quickshell.Io
 import Quickshell.Widgets
 import Quickshell.Services.Pipewire
@@ -43,6 +44,11 @@ PillSurface {
     implicitHeight: content.implicitHeight
 
     property string screenName: ""
+
+    readonly property string replaySocket: {
+        var runtimeDir = Quickshell.env("XDG_RUNTIME_DIR") || "";
+        return runtimeDir.length > 0 ? runtimeDir + "/gsr.sock" : "";
+    }
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
@@ -87,13 +93,13 @@ PillSurface {
     }
     Process {
         id: replayProc
-        command: [
+        command: root.replaySocket.length > 0 ? [
             "gsr-cli",
             "-ipc",
-            "/run/user/1000/gsr.sock",
+            root.replaySocket,
             "save-replay",
             "30"
-        ]
+        ] : []
 
         onExited: {
             if (exitCode === 0)
@@ -838,6 +844,12 @@ PillSurface {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
+                        if (!root.replaySocket) {
+                            Quickshell.execDetached(["notify-send", "-a", "Ukishima",
+                                "Replay unavailable",
+                                "XDG_RUNTIME_DIR is not set; cannot locate the GSR socket."]);
+                            return;
+                        }
                         if (!replayProc.running)
                             replayProc.running = true;
                     }

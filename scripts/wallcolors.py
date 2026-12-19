@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-CACHE = Path.home() / ".cache" / "ukishima"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "ukishima"
 
 SURF_NAMES = ["surface", "surface_container_low", "surface_container",
               "surface_container_high", "surface_container_highest", "outline_variant"]

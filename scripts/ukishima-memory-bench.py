@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 HOME = Path.home()
-STATE = Path(os.environ.get("XDG_STATE_HOME", str(HOME / ".local/state")))
+STATE = Path(os.environ.get("XDG_STATE_HOME") or (HOME / ".local/state"))
 FIELDS = ("Pss", "Private_Clean", "Private_Dirty", "Private_Hugetlb", "SwapPss")
 
 def read_memory(pid):

@@ -181,7 +181,7 @@ install_appimage() {
 	reg_set "$slug" "$name" "$dest" "$icon_path" "$df_out" "$appid"
 	# Registra il collegamento nella Dock usando l ID del launcher.
 	local flags_file flags_tmp
-	flags_file="$HOME/.local/state/ukishima/flags.json"
+	flags_file="${XDG_STATE_HOME:-$HOME/.local/state}/ukishima/flags.json"
 	if [ -f "$flags_file" ]; then
 		flags_tmp="$(mktemp "${flags_file}.XXXXXX")"
 		if jq --arg id "pill-$slug" ".dockApps = ((.dockApps // []) | if index(\$id) then . else . + [\$id] end)" "$flags_file" >"$flags_tmp"; then
@@ -263,7 +263,7 @@ remove_appimage() {
 	[ -n "$icon" ] && rm -f "$icon"
 	[ -n "$desktop" ] && rm -f "$desktop"
 	local flags_file flags_tmp
-	flags_file="$HOME/.local/state/ukishima/flags.json"
+	flags_file="${XDG_STATE_HOME:-$HOME/.local/state}/ukishima/flags.json"
 	if [ -f "$flags_file" ]; then
 		flags_tmp="$(mktemp "${flags_file}.XXXXXX")"
 		if jq --arg id "pill-$slug" ".dockApps = ((.dockApps // []) | map(select(. != \$id)))" "$flags_file" >"$flags_tmp"; then

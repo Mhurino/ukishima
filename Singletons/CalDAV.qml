@@ -1496,8 +1496,7 @@ Singleton {
             property string stderrText: ""
             property var completion: null
 
-            command: ["python3", Quickshell.env("HOME")
-                + "/.local/share/quickshell/ukishima/scripts/caldav_report_transport.py"]
+            command: ["python3", Config.hyprPath("scripts", "caldav_report_transport.py")]
             stdinEnabled: true
 
             stdout: StdioCollector {
@@ -1553,8 +1552,7 @@ Singleton {
             property string stderrText: ""
             property var completion: null
 
-            command: ["python3", Quickshell.env("HOME")
-                + "/.local/share/quickshell/ukishima/scripts/caldav_put_transport.py"]
+            command: ["python3", Config.hyprPath("scripts", "caldav_put_transport.py")]
             stdinEnabled: true
 
             stdout: StdioCollector {
@@ -1600,8 +1598,7 @@ Singleton {
             property string stderrText: ""
             property var completion: null
 
-            command: ["python3", Quickshell.env("HOME")
-                + "/.local/share/quickshell/ukishima/scripts/caldav_delete_transport.py"]
+            command: ["python3", Config.hyprPath("scripts", "caldav_delete_transport.py")]
             stdinEnabled: true
 
             stdout: StdioCollector {

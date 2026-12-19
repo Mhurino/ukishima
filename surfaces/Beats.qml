@@ -18,7 +18,7 @@ PillSurface {
     property string manageUrl: ""
 
     readonly property string helper:
-        Quickshell.env("HOME") + "/.config/hypr/UserScripts/UkishimaBeats.sh"
+        Config.join(Config.env("XDG_CONFIG_HOME", Quickshell.env("HOME") + "/.config"), ["hypr", "UserScripts", "UkishimaBeats.sh"])
 
     property var onlineItems: []
     property var localItems: []

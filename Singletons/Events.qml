@@ -206,8 +206,17 @@ function reloadEvents() {
         // Atomic directory creation prevents duplicate notifications
         // when two Quickshell instances are running at the same time.
         var script =
-            'dir="${XDG_RUNTIME_DIR:-/tmp}/ukishima-calendar-reminders"; ' +
-            'mkdir -p "$dir"; ' +
+            'umask 077; ' +
+            'if [ -n "${XDG_RUNTIME_DIR:-}" ]; then ' +
+            'dir="$XDG_RUNTIME_DIR/ukishima-calendar-reminders"; ' +
+            'mkdir -p "$dir" || exit 0; ' +
+            'else ' +
+            'dir="/tmp/ukishima-calendar-reminders-$(id -u)"; ' +
+            'if ! mkdir -m 700 "$dir" 2>/dev/null; then ' +
+            '[ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ] || exit 0; ' +
+            'chmod 700 "$dir" || exit 0; ' +
+            'fi; ' +
+            'fi; ' +
             'if mkdir "$dir/$1" 2>/dev/null; then ' +
             'notify-send --app-name=Ukishima ' +
             '--urgency=normal ' +

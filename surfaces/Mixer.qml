@@ -708,7 +708,7 @@ PillSurface {
     Process {
         id: nightLightProc
         command: [
-            Quickshell.env("HOME") + "/.config/hypr/UserScripts/scripts/Hyprsunset.sh",
+            Config.join(Config.env("XDG_CONFIG_HOME", Quickshell.env("HOME") + "/.config"), ["hypr", "UserScripts", "scripts", "Hyprsunset.sh"]),
             "toggle"
         ]
     }

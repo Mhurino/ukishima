@@ -139,7 +139,7 @@ def main():
 
         if CONFIG.exists():
             state_home = Path(
-                os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))
+                os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")
             )
             backup_dir = state_home / "ukishima" / "backups"
             backup_dir.mkdir(parents=True, exist_ok=True)

@@ -7,7 +7,8 @@ import tempfile
 from pathlib import Path
 
 HOME = Path.home()
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(HOME / ".cache"))) / "ukishima/steam-icons"
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or (HOME / ".local/share"))
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or (HOME / ".cache")) / "ukishima/steam-icons"
 MAP = CACHE / "active.json"
 
 def read_env(pid):
@@ -45,6 +46,7 @@ def find_steam_env(pid):
 
 def get_libraries():
     roots = [
+        DATA_HOME / "Steam",
         HOME / ".local/share/Steam",
         HOME / ".steam/steam",
         HOME / ".steam/root"

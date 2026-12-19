@@ -16,9 +16,9 @@ bridge = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = bridge
 spec.loader.exec_module(bridge)
 
-STATE_ROOT = Path(os.environ.get(
-    "XDG_STATE_HOME", str(Path.home() / ".local/state")
-))
+STATE_ROOT = Path(
+    os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")
+)
 
 
 def activate_pending(wallpaper_id, item):

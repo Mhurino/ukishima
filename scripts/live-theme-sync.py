@@ -20,12 +20,14 @@ import tempfile
 from pathlib import Path
 
 HOME = Path.home()
-COLORS_FILE = HOME / ".cache/ukishima/colors.json"
-QT_CONFIG = HOME / ".config/qt6ct/qt6ct.conf"
-QT_SCHEME = HOME / ".config/qt6ct/colors/ukishima-live.conf"
-KDE_GLOBALS = HOME / ".config/kdeglobals"
-DOLPHIN_CONFIG = HOME / ".config/dolphinrc"
-KDE_SCHEME = HOME / ".local/share/color-schemes/UkishimaLive.colors"
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME") or (HOME / ".config"))
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME") or (HOME / ".local/share"))
+COLORS_FILE = Path(os.environ.get("XDG_CACHE_HOME") or (HOME / ".cache")) / "ukishima" / "colors.json"
+QT_CONFIG = CONFIG_HOME / "qt6ct/qt6ct.conf"
+QT_SCHEME = CONFIG_HOME / "qt6ct/colors/ukishima-live.conf"
+KDE_GLOBALS = CONFIG_HOME / "kdeglobals"
+DOLPHIN_CONFIG = CONFIG_HOME / "dolphinrc"
+KDE_SCHEME = DATA_HOME / "color-schemes/UkishimaLive.colors"
 KDE_GROUPS = (
     "Colors:Button",
     "Colors:Header",

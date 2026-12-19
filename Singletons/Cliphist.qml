@@ -135,7 +135,7 @@ Singleton {
                 var lines = this.text.split("\n");
                 var out = [];
                 var metaRe = /^\[\[ binary data (.*) \]\]$/;
-                var imgRe = /\b(png|jpg|jpeg|gif|bmp|webp)\b/;
+                var imgRe = /\b(png|jpg|jpeg|gif|bmp|tiff|webp)\b/;
                 var splitRe = /^(\S+ \S+) (\w+) (\d+)x(\d+)$/;
                 for (var i = 0; i < lines.length; i++) {
                     var line = lines[i];

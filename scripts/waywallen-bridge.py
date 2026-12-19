@@ -468,9 +468,9 @@ def apply_entry(sock, item, output="", request_id=100):
     deferred = bool(first(applied, 5, 0, 0))
     resource = item["resource"]
 
-    state_root = Path(os.environ.get(
-        "XDG_STATE_HOME", str(Path.home() / ".local/state")
-    ))
+    state_root = Path(
+        os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state")
+    )
     state_file = state_root / "ukishima-wallpaper"
     pending_file = state_root / "ukishima" / "waywallen-pending-apply.json"
 
