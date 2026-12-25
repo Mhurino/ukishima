@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -1132,6 +1133,15 @@ Hyprland.dispatch("closewindow address:0x" + address);
             : (Flags.dockSize + 16) * root.s
 
         radius: Math.min(8 * root.s, Math.min(width, height) / 2)
+
+        // Floating shadow consistent with Ukishima surface shadows.
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: Theme.shadow
+            shadowBlur: 0.9
+            shadowVerticalOffset: 4 * root.s
+        }
 
         color: {
             if (!Flags.glass || Theme.oled)
